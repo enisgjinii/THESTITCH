@@ -263,6 +263,11 @@ jQuery(document).ready(function($) {
             $('.custom-fit-section[data-fit-type="' + fitType + '"] input, .custom-fit-section[data-fit-type="' + fitType + '"] select').prop('disabled', false);
         });
 
+        $('input[name="measurement_unit"]').on('change', function() {
+            var unitLabel = $(this).val() === 'cm' ? 'cm' : 'inches';
+            $('.ts-unit-label').text(unitLabel);
+        });
+
         $('.size-chart-toggle').on('click', function(e) {
             e.preventDefault();
             var target = $(this).data('target');
@@ -512,23 +517,25 @@ jQuery(document).ready(function($) {
             clearFieldError($('.custom-fit-toggle'));
 
             if ($fitType.val() === 'full-fit') {
-                var chest = $('input[name="chest"]').val();
-                var waistFull = $('input[name="waist"]').val();
-                var hipCirc = $('input[name="hip_circumference"]').val();
-                if (!chest || !waistFull || !hipCirc) {
-                    showFieldError($('.custom-fit-section[data-fit-type="full-fit"] .measurement-grid'), 'Please fill Chest, Waist, and Hip Circumference');
+                var $fullSection = $('.custom-fit-section[data-fit-type="full-fit"]');
+                var chestVal = parseFloat($fullSection.find('input[name="chest"]').val());
+                var waistFullVal = parseFloat($fullSection.find('input[name="waist"]').val());
+                var hipCircVal = parseFloat($fullSection.find('input[name="hip_circumference"]').val());
+                if (isNaN(chestVal) || chestVal <= 0 || isNaN(waistFullVal) || waistFullVal <= 0 || isNaN(hipCircVal) || hipCircVal <= 0) {
+                    showFieldError($fullSection.find('.measurement-grid'), 'Please fill Chest, Waist, and Hip Circumference');
                     return false;
                 }
-                clearFieldError($('.custom-fit-section[data-fit-type="full-fit"] .measurement-grid'));
+                clearFieldError($fullSection.find('.measurement-grid'));
             } else {
-                var bust = $('input[name="bust"]').val();
-                var waist = $('input[name="waist"]').val();
-                var hips = $('input[name="hips"]').val();
-                if (!bust || !waist || !hips) {
-                    showFieldError($('.custom-fit-section[data-fit-type="quick-fit"] .measurement-grid'), 'Please fill Bust, Waist, and Hips');
+                var $quickSection = $('.custom-fit-section[data-fit-type="quick-fit"]');
+                var bustVal = parseFloat($quickSection.find('input[name="bust"]').val());
+                var waistVal = parseFloat($quickSection.find('input[name="waist"]').val());
+                var hipsVal = parseFloat($quickSection.find('input[name="hips"]').val());
+                if (isNaN(bustVal) || bustVal <= 0 || isNaN(waistVal) || waistVal <= 0 || isNaN(hipsVal) || hipsVal <= 0) {
+                    showFieldError($quickSection.find('.measurement-grid'), 'Please fill Bust, Waist, and Hips');
                     return false;
                 }
-                clearFieldError($('.custom-fit-section[data-fit-type="quick-fit"] .measurement-grid'));
+                clearFieldError($quickSection.find('.measurement-grid'));
             }
         } else {
             var size = $('input[name="standard_size"]:checked');

@@ -261,7 +261,7 @@ class TheStitch_Forms {
         return $measurements;
     }
 
-    private function build_measurements_email_summary($fit_type, $measurements) {
+    private function build_measurements_email_summary($fit_type, $measurements, $unit = 'inches') {
         if (empty($measurements) || !is_array($measurements)) {
             return 'No custom measurements provided.';
         }
@@ -269,13 +269,14 @@ class TheStitch_Forms {
         $labels = $this->get_measurement_field_labels();
         $lines = [];
         $lines[] = 'Custom Fit Type: ' . ($fit_type === 'full-fit' ? 'Full Fit' : 'Quick Fit');
+        $lines[] = 'Measurement Unit: ' . $unit;
 
         foreach ($measurements as $key => $value) {
             $label = isset($labels[$key]) ? $labels[$key] : ucwords(str_replace('_', ' ', $key));
             if ($key === 'preferred_fit') {
                 $lines[] = $label . ': ' . ucfirst($value);
             } else {
-                $lines[] = $label . ': ' . $value . ' in';
+                $lines[] = $label . ': ' . $value . ' ' . $unit;
             }
         }
 
@@ -1904,6 +1905,22 @@ class TheStitch_Forms {
                         </div>
 
                         <div id="custom-sizing" class="sizing-panel" style="display: none;">
+                            <label class="field-label">Measurement Unit</label>
+                            <div class="ts-unit-selector" style="display:flex;gap:10px;margin-bottom:16px;">
+                                <label class="toggle-option">
+                                    <input type="radio" name="measurement_unit" value="inches" checked>
+                                    <span class="toggle-card">
+                                        <span class="toggle-label">Inches</span>
+                                    </span>
+                                </label>
+                                <label class="toggle-option">
+                                    <input type="radio" name="measurement_unit" value="cm">
+                                    <span class="toggle-card">
+                                        <span class="toggle-label">Centimeters</span>
+                                    </span>
+                                </label>
+                            </div>
+                            <input type="hidden" name="measurement_unit_hidden" value="inches">
                             <label class="field-label">Select Custom Fit Type</label>
                             <div class="custom-fit-toggle">
                                 <label class="toggle-option">
@@ -1925,44 +1942,44 @@ class TheStitch_Forms {
                             </div>
 
                             <div class="custom-fit-section" data-fit-type="quick-fit" style="display:none;">
-                                <label class="field-label">Quick Fit Measurements (inches)</label>
+                                <label class="field-label">Quick Fit Measurements (<span class="ts-unit-label">inches</span>)</label>
                                 <div class="measurement-grid measurement-grid-quick">
-                                    <div class="measure-field"><input type="number" name="height" placeholder="&mdash;" step="0.5" class="input-fun"><span class="measure-label">Height</span></div>
+                                    <div class="measure-field"><input type="number" name="height" placeholder="&mdash;" step="any" min="0" class="input-fun"><span class="measure-label">Height</span></div>
                                     <div class="measure-field"><select name="preferred_fit" class="input-fun"><option value="">Preferred Fit</option><option value="slim">Slim</option><option value="regular">Regular</option><option value="loose">Loose</option></select><span class="measure-label">Fit Style</span></div>
-                                    <div class="measure-field"><input type="number" name="bust" placeholder="&mdash;" step="0.5" class="input-fun"><span class="measure-label">Bust*</span></div>
-                                    <div class="measure-field"><input type="number" name="waist" placeholder="&mdash;" step="0.5" class="input-fun"><span class="measure-label">Waist*</span></div>
-                                    <div class="measure-field"><input type="number" name="hips" placeholder="&mdash;" step="0.5" class="input-fun"><span class="measure-label">Hips*</span></div>
-                                    <div class="measure-field"><input type="number" name="sleeve_length" placeholder="&mdash;" step="0.5" class="input-fun"><span class="measure-label">Sleeve Length</span></div>
-                                    <div class="measure-field"><input type="number" name="dress_length" placeholder="&mdash;" step="0.5" class="input-fun"><span class="measure-label">Dress Length</span></div>
+                                    <div class="measure-field"><input type="number" name="bust" placeholder="&mdash;" step="any" min="0" class="input-fun"><span class="measure-label">Bust*</span></div>
+                                    <div class="measure-field"><input type="number" name="waist" placeholder="&mdash;" step="any" min="0" class="input-fun"><span class="measure-label">Waist*</span></div>
+                                    <div class="measure-field"><input type="number" name="hips" placeholder="&mdash;" step="any" min="0" class="input-fun"><span class="measure-label">Hips*</span></div>
+                                    <div class="measure-field"><input type="number" name="sleeve_length" placeholder="&mdash;" step="any" min="0" class="input-fun"><span class="measure-label">Sleeve Length</span></div>
+                                    <div class="measure-field"><input type="number" name="dress_length" placeholder="&mdash;" step="any" min="0" class="input-fun"><span class="measure-label">Dress Length</span></div>
                                 </div>
                             </div>
 
                             <div class="custom-fit-section" data-fit-type="full-fit" style="display:none;">
-                                <label class="field-label">Full Fit Measurements (inches)</label>
+                                <label class="field-label">Full Fit Measurements (<span class="ts-unit-label">inches</span>)</label>
                                 <div class="measurement-grid measurement-grid-full">
-                                    <div class="measure-field"><input type="number" name="height" placeholder="&mdash;" step="0.5" class="input-fun"><span class="measure-label">Height</span></div>
+                                    <div class="measure-field"><input type="number" name="height" placeholder="&mdash;" step="any" min="0" class="input-fun"><span class="measure-label">Height</span></div>
                                     <div class="measure-field"><select name="preferred_fit" class="input-fun"><option value="">Preferred Fit</option><option value="slim">Slim</option><option value="regular">Regular</option><option value="loose">Loose</option></select><span class="measure-label">Fit Style</span></div>
-                                    <div class="measure-field"><input type="number" name="shoulder_width" placeholder="&mdash;" step="0.5" class="input-fun"><span class="measure-label">Shoulder Width</span></div>
-                                    <div class="measure-field"><input type="number" name="shoulder_to_bust_point" placeholder="&mdash;" step="0.5" class="input-fun"><span class="measure-label">Shoulder to Bust Point</span></div>
-                                    <div class="measure-field"><input type="number" name="bust_point_to_bust_point" placeholder="&mdash;" step="0.5" class="input-fun"><span class="measure-label">Bust Point to Bust Point</span></div>
-                                    <div class="measure-field"><input type="number" name="chest" placeholder="&mdash;" step="0.5" class="input-fun"><span class="measure-label">Chest*</span></div>
-                                    <div class="measure-field"><input type="number" name="underbust" placeholder="&mdash;" step="0.5" class="input-fun"><span class="measure-label">Underbust</span></div>
-                                    <div class="measure-field"><input type="number" name="waist" placeholder="&mdash;" step="0.5" class="input-fun"><span class="measure-label">Waist*</span></div>
-                                    <div class="measure-field"><input type="number" name="shoulder_to_waist_front" placeholder="&mdash;" step="0.5" class="input-fun"><span class="measure-label">Shoulder to Waist Front</span></div>
-                                    <div class="measure-field"><input type="number" name="shoulder_to_waist_back" placeholder="&mdash;" step="0.5" class="input-fun"><span class="measure-label">Shoulder to Waist Back</span></div>
-                                    <div class="measure-field"><input type="number" name="armhole" placeholder="&mdash;" step="0.5" class="input-fun"><span class="measure-label">Armhole</span></div>
-                                    <div class="measure-field"><input type="number" name="sleeve_length" placeholder="&mdash;" step="0.5" class="input-fun"><span class="measure-label">Sleeve Length</span></div>
-                                    <div class="measure-field"><input type="number" name="bicep_circumference" placeholder="&mdash;" step="0.5" class="input-fun"><span class="measure-label">Bicep Circumference</span></div>
-                                    <div class="measure-field"><input type="number" name="elbow_circumference" placeholder="&mdash;" step="0.5" class="input-fun"><span class="measure-label">Elbow Circumference</span></div>
-                                    <div class="measure-field"><input type="number" name="wrist_circumference" placeholder="&mdash;" step="0.5" class="input-fun"><span class="measure-label">Wrist Circumference</span></div>
-                                    <div class="measure-field"><input type="number" name="neck_circumference" placeholder="&mdash;" step="0.5" class="input-fun"><span class="measure-label">Neck Circumference</span></div>
-                                    <div class="measure-field"><input type="number" name="waist_to_hip" placeholder="&mdash;" step="0.5" class="input-fun"><span class="measure-label">Waist to Hip</span></div>
-                                    <div class="measure-field"><input type="number" name="hip_circumference" placeholder="&mdash;" step="0.5" class="input-fun"><span class="measure-label">Hip Circumference*</span></div>
-                                    <div class="measure-field"><input type="number" name="thigh_circumference" placeholder="&mdash;" step="0.5" class="input-fun"><span class="measure-label">Thigh Circumference</span></div>
-                                    <div class="measure-field"><input type="number" name="knee_circumference" placeholder="&mdash;" step="0.5" class="input-fun"><span class="measure-label">Knee Circumference</span></div>
-                                    <div class="measure-field"><input type="number" name="calf_circumference" placeholder="&mdash;" step="0.5" class="input-fun"><span class="measure-label">Calf Circumference</span></div>
-                                    <div class="measure-field"><input type="number" name="waist_to_floor" placeholder="&mdash;" step="0.5" class="input-fun"><span class="measure-label">Waist to Floor</span></div>
-                                    <div class="measure-field"><input type="number" name="dress_length" placeholder="&mdash;" step="0.5" class="input-fun"><span class="measure-label">Dress Length</span></div>
+                                    <div class="measure-field"><input type="number" name="shoulder_width" placeholder="&mdash;" step="any" min="0" class="input-fun"><span class="measure-label">Shoulder Width</span></div>
+                                    <div class="measure-field"><input type="number" name="shoulder_to_bust_point" placeholder="&mdash;" step="any" min="0" class="input-fun"><span class="measure-label">Shoulder to Bust Point</span></div>
+                                    <div class="measure-field"><input type="number" name="bust_point_to_bust_point" placeholder="&mdash;" step="any" min="0" class="input-fun"><span class="measure-label">Bust Point to Bust Point</span></div>
+                                    <div class="measure-field"><input type="number" name="chest" placeholder="&mdash;" step="any" min="0" class="input-fun"><span class="measure-label">Chest*</span></div>
+                                    <div class="measure-field"><input type="number" name="underbust" placeholder="&mdash;" step="any" min="0" class="input-fun"><span class="measure-label">Underbust</span></div>
+                                    <div class="measure-field"><input type="number" name="waist" placeholder="&mdash;" step="any" min="0" class="input-fun"><span class="measure-label">Waist*</span></div>
+                                    <div class="measure-field"><input type="number" name="shoulder_to_waist_front" placeholder="&mdash;" step="any" min="0" class="input-fun"><span class="measure-label">Shoulder to Waist Front</span></div>
+                                    <div class="measure-field"><input type="number" name="shoulder_to_waist_back" placeholder="&mdash;" step="any" min="0" class="input-fun"><span class="measure-label">Shoulder to Waist Back</span></div>
+                                    <div class="measure-field"><input type="number" name="armhole" placeholder="&mdash;" step="any" min="0" class="input-fun"><span class="measure-label">Armhole</span></div>
+                                    <div class="measure-field"><input type="number" name="sleeve_length" placeholder="&mdash;" step="any" min="0" class="input-fun"><span class="measure-label">Sleeve Length</span></div>
+                                    <div class="measure-field"><input type="number" name="bicep_circumference" placeholder="&mdash;" step="any" min="0" class="input-fun"><span class="measure-label">Bicep Circumference</span></div>
+                                    <div class="measure-field"><input type="number" name="elbow_circumference" placeholder="&mdash;" step="any" min="0" class="input-fun"><span class="measure-label">Elbow Circumference</span></div>
+                                    <div class="measure-field"><input type="number" name="wrist_circumference" placeholder="&mdash;" step="any" min="0" class="input-fun"><span class="measure-label">Wrist Circumference</span></div>
+                                    <div class="measure-field"><input type="number" name="neck_circumference" placeholder="&mdash;" step="any" min="0" class="input-fun"><span class="measure-label">Neck Circumference</span></div>
+                                    <div class="measure-field"><input type="number" name="waist_to_hip" placeholder="&mdash;" step="any" min="0" class="input-fun"><span class="measure-label">Waist to Hip</span></div>
+                                    <div class="measure-field"><input type="number" name="hip_circumference" placeholder="&mdash;" step="any" min="0" class="input-fun"><span class="measure-label">Hip Circumference*</span></div>
+                                    <div class="measure-field"><input type="number" name="thigh_circumference" placeholder="&mdash;" step="any" min="0" class="input-fun"><span class="measure-label">Thigh Circumference</span></div>
+                                    <div class="measure-field"><input type="number" name="knee_circumference" placeholder="&mdash;" step="any" min="0" class="input-fun"><span class="measure-label">Knee Circumference</span></div>
+                                    <div class="measure-field"><input type="number" name="calf_circumference" placeholder="&mdash;" step="any" min="0" class="input-fun"><span class="measure-label">Calf Circumference</span></div>
+                                    <div class="measure-field"><input type="number" name="waist_to_floor" placeholder="&mdash;" step="any" min="0" class="input-fun"><span class="measure-label">Waist to Floor</span></div>
+                                    <div class="measure-field"><input type="number" name="dress_length" placeholder="&mdash;" step="any" min="0" class="input-fun"><span class="measure-label">Dress Length</span></div>
                                 </div>
                             </div>
                         </div>
@@ -2077,6 +2094,7 @@ class TheStitch_Forms {
         $email = sanitize_email(wp_unslash($_POST['email']));
         $sizing_type = sanitize_text_field(wp_unslash($_POST['sizing_type']));
         $notes = isset($_POST['notes']) ? sanitize_textarea_field(wp_unslash($_POST['notes'])) : '';
+        $measurement_unit = (isset($_POST['measurement_unit']) && $_POST['measurement_unit'] === 'cm') ? 'cm' : 'inches';
 
         if (!is_email($email)) {
             wp_send_json_error('Please provide a valid email address.');
@@ -2189,6 +2207,7 @@ class TheStitch_Forms {
                 update_post_meta($post_id, 'standard_size', sanitize_text_field(wp_unslash($_POST['standard_size'])));
             } else {
                 update_post_meta($post_id, 'custom_fit_type', $custom_fit_type);
+                update_post_meta($post_id, 'measurement_unit', $measurement_unit);
                 foreach ($custom_measurements as $field_key => $field_value) {
                     update_post_meta($post_id, $field_key, $field_value);
                 }
@@ -2199,7 +2218,7 @@ class TheStitch_Forms {
             $to = !empty($email_settings['recipient']) ? $email_settings['recipient'] : get_option('admin_email');
             $subject = !empty($email_settings['dream_subject']) ? $email_settings['dream_subject'] : 'New Recreate Form Submission';
             $measurement_summary = $sizing_type === 'custom'
-                ? $this->build_measurements_email_summary($custom_fit_type, $custom_measurements)
+                ? $this->build_measurements_email_summary($custom_fit_type, $custom_measurements, $measurement_unit)
                 : 'Standard Size: ' . sanitize_text_field(wp_unslash($_POST['standard_size']));
 
             $body = "Email: $email\nSizing Type: $sizing_type\n$measurement_summary\nNotes: $notes\nTotal Files Uploaded: " . count($uploaded_files);
@@ -2221,6 +2240,7 @@ class TheStitch_Forms {
                     'details' => [
                         'Sizing Type' => ucfirst($sizing_type),
                         'Selected Fit / Size' => $size_summary,
+                        'Measurement Unit' => $sizing_type === 'custom' ? $measurement_unit : '',
                         'Uploaded Images' => count($uploaded_files),
                     ],
                 ]);

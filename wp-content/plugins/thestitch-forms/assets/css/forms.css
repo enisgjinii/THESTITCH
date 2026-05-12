@@ -443,16 +443,50 @@
 	cursor: pointer;
 	transition: all var(--ts-transition);
 	background: #fff;
+	color: var(--thestitch-text);
 }
 
 .toggle-option input:checked + .toggle-card {
 	border-color: var(--thestitch-primary);
 	background: rgba(139, 115, 85, 0.04);
 	box-shadow: 0 0 0 3px rgba(139, 115, 85, 0.1);
+	color: var(--thestitch-text);
 }
 
-.toggle-label { font-weight: 700; font-size: 0.88rem; }
-.toggle-desc { font-size: 0.72rem; color: var(--ts-text-muted); }
+.toggle-label { font-weight: 700; font-size: 0.88rem; color: var(--thestitch-text); }
+.toggle-desc { font-size: 0.72rem; color: var(--ts-text-secondary); }
+
+.toggle-option input:checked + .toggle-card .toggle-label,
+.toggle-option input:checked + .toggle-card .toggle-desc {
+	color: var(--thestitch-text);
+}
+
+.ts-unit-selector {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 10px;
+	margin-bottom: 16px;
+}
+
+.ts-unit-selector .toggle-card {
+	min-width: 120px;
+	padding: 14px 16px;
+	background: #fff;
+	color: var(--thestitch-text);
+	box-shadow: var(--ts-shadow-sm);
+}
+
+.ts-unit-selector .toggle-option input:checked + .toggle-card {
+	background: rgba(139, 115, 85, 0.06);
+	border-color: var(--thestitch-primary);
+	color: var(--thestitch-text);
+}
+
+.ts-unit-selector .toggle-label {
+	font-size: 0.9rem;
+	line-height: 1.2;
+	color: var(--thestitch-text);
+}
 
 .size-chips {
 	display: flex;
