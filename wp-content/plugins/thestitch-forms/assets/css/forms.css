@@ -780,6 +780,15 @@
 	border: 0 !important;
 }
 
+#garment-configurator-container,
+#configurator,
+#garment-configurator-wrapper {
+	margin-top: 0 !important;
+	margin-bottom: 0 !important;
+	padding-top: 0 !important;
+	padding-bottom: 0 !important;
+}
+
 /* Responsive */
 @media (max-width: 768px) {
 	.thestitch-form-container {

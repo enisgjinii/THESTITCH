@@ -20,65 +20,130 @@ jQuery(document).ready(function($) {
     setDateMinimums();
 
     function initConfiguratorEmbedFix() {
-        var iframe = document.getElementById('garment-configurator-iframe');
-        if (!iframe) {
-            return;
-        }
+        var footerSelector = 'footer, .site-footer, [role="contentinfo"], .elementor-location-footer';
 
-        var originalHost = iframe.parentElement;
-
-        var footer = document.querySelector('footer, .site-footer, [role="contentinfo"], .elementor-location-footer');
-        var mount = document.getElementById('configurator');
-
-        if (!mount) {
-            mount = document.createElement('div');
-            mount.id = 'configurator';
-            mount.className = 'ts-configurator-mount';
-
-            if (footer && footer.parentNode) {
-                footer.parentNode.insertBefore(mount, footer);
-            } else if (iframe.parentNode) {
-                iframe.parentNode.insertBefore(mount, iframe);
-            } else {
-                document.body.appendChild(mount);
-            }
-        } else if (!mount.classList.contains('ts-configurator-mount')) {
-            mount.classList.add('ts-configurator-mount');
-        }
-
-        var isInsideFooter = !!iframe.closest('footer, .site-footer, [role="contentinfo"], .elementor-location-footer');
-        if (iframe.parentNode !== mount || isInsideFooter) {
-            mount.appendChild(iframe);
-        }
-
-        iframe.style.width = '100%';
-        iframe.style.maxWidth = '100%';
-        iframe.style.border = '0';
-        iframe.style.display = 'block';
-        iframe.style.minHeight = window.innerWidth < 768 ? '640px' : Math.max(760, window.innerHeight - 120) + 'px';
-
-        collapseEmptyLegacySpace(originalHost, mount, iframe);
-
-        var loaded = false;
-        iframe.addEventListener('load', function() {
-            loaded = true;
-            iframe.classList.add('ts-configurator-ready');
-        }, { once: true });
-
-        window.setTimeout(function() {
-            if (loaded) {
+        function collapseNode(node) {
+            if (!node) {
                 return;
             }
-            if (iframe.src) {
-                iframe.src = iframe.src;
+            node.classList.add('ts-configurator-placeholder-collapsed');
+            node.style.setProperty('display', 'none', 'important');
+            node.style.setProperty('min-height', '0', 'important');
+            node.style.setProperty('height', '0', 'important');
+            node.style.setProperty('margin', '0', 'important');
+            node.style.setProperty('padding', '0', 'important');
+            node.style.setProperty('border', '0', 'important');
+        }
+
+        function cleanupLegacyTrailingSpace() {
+            var legacy = document.getElementById('garment-configurator-container');
+            var wrapper = document.getElementById('garment-configurator-wrapper');
+            var iframe = document.getElementById('garment-configurator-iframe');
+
+            if (legacy) {
+                legacy.style.setProperty('margin', '0', 'important');
+                legacy.style.setProperty('padding', '0', 'important');
             }
-        }, 5000);
+            if (wrapper) {
+                wrapper.style.setProperty('margin', '0', 'important');
+                wrapper.style.setProperty('padding', '0', 'important');
+            }
+
+            var legacyContainsIframe = !!(legacy && iframe && legacy.contains(iframe));
+            var wrapperContainsIframe = !!(wrapper && iframe && wrapper.contains(iframe));
+
+            if (wrapper && !wrapperContainsIframe) {
+                wrapper.remove();
+            }
+
+            if (legacy && !legacyContainsIframe) {
+                legacy.remove();
+            }
+
+            if (wrapper && wrapper.isConnected && !wrapperContainsIframe) {
+                collapseNode(wrapper);
+            }
+            if (legacy && legacy.isConnected && !legacyContainsIframe) {
+                collapseNode(legacy);
+            }
+        }
+
+        function applyConfiguratorFix() {
+            var iframe = document.getElementById('garment-configurator-iframe');
+            cleanupLegacyTrailingSpace();
+
+            if (!iframe) {
+                return;
+            }
+
+            var originalHost = iframe.parentElement;
+            var footer = document.querySelector(footerSelector);
+            var mount = document.getElementById('configurator') || document.getElementById('garment-configurator-container');
+
+            if (!mount) {
+                mount = document.createElement('div');
+                mount.id = 'configurator';
+                mount.className = 'ts-configurator-mount';
+
+                if (footer && footer.parentNode) {
+                    footer.parentNode.insertBefore(mount, footer);
+                } else if (iframe.parentNode) {
+                    iframe.parentNode.insertBefore(mount, iframe);
+                } else {
+                    document.body.appendChild(mount);
+                }
+            } else {
+                if (mount.id === 'garment-configurator-container') {
+                    mount.id = 'configurator';
+                }
+                if (footer && mount.parentNode === footer.parentNode && (footer.compareDocumentPosition(mount) & Node.DOCUMENT_POSITION_FOLLOWING)) {
+                    footer.parentNode.insertBefore(mount, footer);
+                }
+            }
+
+            if (!mount.classList.contains('ts-configurator-mount')) {
+                mount.classList.add('ts-configurator-mount');
+            }
+
+            mount.style.setProperty('margin', '0', 'important');
+            mount.style.setProperty('padding', '0', 'important');
+
+            var isInsideFooter = !!iframe.closest(footerSelector);
+            if (iframe.parentNode !== mount || isInsideFooter) {
+                mount.appendChild(iframe);
+            }
+
+            iframe.style.width = '100%';
+            iframe.style.maxWidth = '100%';
+            iframe.style.border = '0';
+            iframe.style.display = 'block';
+            iframe.style.minHeight = window.innerWidth < 768 ? '640px' : Math.max(760, window.innerHeight - 120) + 'px';
+
+            collapseEmptyLegacySpace(originalHost, mount, iframe);
+            cleanupLegacyTrailingSpace();
+
+            var loaded = false;
+            iframe.addEventListener('load', function() {
+                loaded = true;
+                iframe.classList.add('ts-configurator-ready');
+                cleanupLegacyTrailingSpace();
+            }, { once: true });
+
+            window.setTimeout(function() {
+                if (loaded) {
+                    return;
+                }
+                if (iframe.src) {
+                    iframe.src = iframe.src;
+                }
+            }, 5000);
+        }
 
         function collapseEmptyLegacySpace(startNode, mountNode, iframeNode) {
             var node = startNode;
             var hops = 0;
 
-            while (node && node !== document.body && node !== mountNode && hops < 5) {
+            while (node && node !== document.body && node !== mountNode && hops < 6) {
                 if (node.contains(iframeNode)) {
                     break;
                 }
@@ -95,18 +160,28 @@ jQuery(document).ready(function($) {
                 });
 
                 if (!text && !meaningfulChild) {
-                    node.classList.add('ts-configurator-placeholder-collapsed');
-                    node.style.setProperty('display', 'none', 'important');
-                    node.style.setProperty('min-height', '0', 'important');
-                    node.style.setProperty('height', '0', 'important');
-                    node.style.setProperty('margin', '0', 'important');
-                    node.style.setProperty('padding', '0', 'important');
-                    node.style.setProperty('border', '0', 'important');
+                    collapseNode(node);
                 }
 
                 node = node.parentElement;
                 hops += 1;
             }
+        }
+
+        applyConfiguratorFix();
+        window.addEventListener('load', applyConfiguratorFix);
+        window.setTimeout(applyConfiguratorFix, 600);
+        window.setTimeout(applyConfiguratorFix, 1800);
+        window.setTimeout(applyConfiguratorFix, 3200);
+
+        if (window.MutationObserver && document.body) {
+            var observer = new MutationObserver(function() {
+                applyConfiguratorFix();
+            });
+            observer.observe(document.body, { childList: true, subtree: true });
+            window.setTimeout(function() {
+                observer.disconnect();
+            }, 12000);
         }
     }
 
