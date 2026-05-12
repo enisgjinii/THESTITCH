@@ -16,7 +16,7 @@
  * Plugin Name:       Hostinger AI
  * Plugin URI:        https://hostinger.com
  * Description:       Hostinger AI plugin for WordPress.
- * Version:           3.0.34
+ * Version:           3.0.36
  * Author:            Hostinger
  * Requires PHP:      8.1
  * Requires at least: 5.0
@@ -40,7 +40,7 @@ if ( ! defined( 'WPINC' ) ) {
  * Currently plugin version.
  */
 
-define( 'HOSTINGER_AI_ASSISTANT_VERSION', '3.0.34' );
+define( 'HOSTINGER_AI_PLUGIN_VERSION', '3.0.36' );
 
 /**
  * Plugin path.

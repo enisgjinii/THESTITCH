@@ -1,33 +1,21 @@
 <?php
-?><!doctype html>
-<html <?php language_attributes(); ?>>
-<head>
-	<meta charset="<?php bloginfo( 'charset' ); ?>">
-	<meta name="viewport" content="width=device-width, initial-scale=1">
-	<?php wp_head(); ?>
-</head>
-<body <?php body_class(); ?>>
-<?php wp_body_open(); ?>
-<div class="site-wrap">
-	<header class="site-header">
-		<h1 class="site-title"><?php bloginfo( 'name' ); ?></h1>
-	</header>
+/**
+ * Front page template.
+ *
+ * Uses the standard Hello Elementor header/footer pipeline so
+ * theme (or Elementor Theme Builder) header and footer render correctly.
+ *
+ * @package HelloElementor
+ */
 
-	<main class="site-content">
-		<?php
-		if ( have_posts() ) {
-			while ( have_posts() ) {
-				the_post();
-				the_content();
-			}
-		}
-		?>
-	</main>
+if ( ! defined( 'ABSPATH' ) ) {
+	exit; // Exit if accessed directly.
+}
 
-	<footer class="site-footer">
-		<?php bloginfo( 'name' ); ?>
-	</footer>
-</div>
-<?php wp_footer(); ?>
-</body>
-</html>
+get_header();
+
+if ( ! function_exists( 'elementor_theme_do_location' ) || ! elementor_theme_do_location( 'single' ) ) {
+	get_template_part( 'template-parts/single' );
+}
+
+get_footer();

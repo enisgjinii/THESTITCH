@@ -76,8 +76,8 @@ class Hostinger_Ai_Assistant {
      * @since    1.0.0
      */
     public function __construct() {
-        if ( defined( 'HOSTINGER_AI_ASSISTANT_VERSION' ) ) {
-            $this->version = HOSTINGER_AI_ASSISTANT_VERSION;
+        if ( defined( 'HOSTINGER_AI_PLUGIN_VERSION' ) ) {
+            $this->version = HOSTINGER_AI_PLUGIN_VERSION;
         } else {
             $this->version = '1.0.0';
         }

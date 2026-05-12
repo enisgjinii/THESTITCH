@@ -2,7 +2,7 @@
 Tags: AI, AI assistant
 Requires PHP: 8.0
 Tested up to: 6.9
-Stable tag: 3.0.34
+Stable tag: 3.0.36
 Requires at least: 5.0
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
@@ -474,3 +474,13 @@ This section describes how to install the plugin and get it working.
 
 - Fix: Update dependencies
 - Fix: Security patch
+
+3.0.35 (2026-04-23)
+
+- Feature: Added translations
+
+3.0.36 (2026-05-05)
+
+- Feature: Exclude floating buttons cpt from content creation dropdown
+- Fix: Destructive hint for Woo MCP tools
+- Fix: Token generation
