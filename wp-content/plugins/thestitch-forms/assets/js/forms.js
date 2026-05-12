@@ -14,9 +14,101 @@ jQuery(document).ready(function($) {
     initBridalPhoneInput();
     initBridalForm();
     initRecreateForm();
+    initConfiguratorEmbedFix();
     initPreviewMode();
     initSharedValidation();
     setDateMinimums();
+
+    function initConfiguratorEmbedFix() {
+        var iframe = document.getElementById('garment-configurator-iframe');
+        if (!iframe) {
+            return;
+        }
+
+        var originalHost = iframe.parentElement;
+
+        var footer = document.querySelector('footer, .site-footer, [role="contentinfo"], .elementor-location-footer');
+        var mount = document.getElementById('configurator');
+
+        if (!mount) {
+            mount = document.createElement('div');
+            mount.id = 'configurator';
+            mount.className = 'ts-configurator-mount';
+
+            if (footer && footer.parentNode) {
+                footer.parentNode.insertBefore(mount, footer);
+            } else if (iframe.parentNode) {
+                iframe.parentNode.insertBefore(mount, iframe);
+            } else {
+                document.body.appendChild(mount);
+            }
+        } else if (!mount.classList.contains('ts-configurator-mount')) {
+            mount.classList.add('ts-configurator-mount');
+        }
+
+        var isInsideFooter = !!iframe.closest('footer, .site-footer, [role="contentinfo"], .elementor-location-footer');
+        if (iframe.parentNode !== mount || isInsideFooter) {
+            mount.appendChild(iframe);
+        }
+
+        iframe.style.width = '100%';
+        iframe.style.maxWidth = '100%';
+        iframe.style.border = '0';
+        iframe.style.display = 'block';
+        iframe.style.minHeight = window.innerWidth < 768 ? '640px' : Math.max(760, window.innerHeight - 120) + 'px';
+
+        collapseEmptyLegacySpace(originalHost, mount, iframe);
+
+        var loaded = false;
+        iframe.addEventListener('load', function() {
+            loaded = true;
+            iframe.classList.add('ts-configurator-ready');
+        }, { once: true });
+
+        window.setTimeout(function() {
+            if (loaded) {
+                return;
+            }
+            if (iframe.src) {
+                iframe.src = iframe.src;
+            }
+        }, 5000);
+
+        function collapseEmptyLegacySpace(startNode, mountNode, iframeNode) {
+            var node = startNode;
+            var hops = 0;
+
+            while (node && node !== document.body && node !== mountNode && hops < 5) {
+                if (node.contains(iframeNode)) {
+                    break;
+                }
+
+                var text = (node.textContent || '').trim();
+                var meaningfulChild = Array.prototype.some.call(node.children, function(child) {
+                    if (child === mountNode || child === iframeNode) {
+                        return false;
+                    }
+                    if (child.tagName === 'SCRIPT' || child.tagName === 'STYLE') {
+                        return false;
+                    }
+                    return true;
+                });
+
+                if (!text && !meaningfulChild) {
+                    node.classList.add('ts-configurator-placeholder-collapsed');
+                    node.style.setProperty('display', 'none', 'important');
+                    node.style.setProperty('min-height', '0', 'important');
+                    node.style.setProperty('height', '0', 'important');
+                    node.style.setProperty('margin', '0', 'important');
+                    node.style.setProperty('padding', '0', 'important');
+                    node.style.setProperty('border', '0', 'important');
+                }
+
+                node = node.parentElement;
+                hops += 1;
+            }
+        }
+    }
 
     function initPreviewMode() {
         $('#ts-preview-overlay form').attr('novalidate', 'novalidate');
