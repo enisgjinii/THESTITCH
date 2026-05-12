@@ -5,6 +5,7 @@ use Elementor\Controls_Manager;
 use Elementor\Widget_Button;
 use ElementorPro\Base\Base_Widget_Trait;
 use ElementorPro\Core\Utils;
+use ElementorPro\Core\Utils\Hints;
 use ElementorPro\Modules\QueryControl\Module;
 use ElementorPro\Modules\Woocommerce\Traits\Product_Id_Trait;
 use ElementorPro\Plugin;
@@ -14,7 +15,6 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 class Add_To_Cart extends Widget_Button {
-
 	use Base_Widget_Trait;
 	use Product_Id_Trait;
 

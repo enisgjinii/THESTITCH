@@ -1,0 +1,587 @@
+/**
+ * The Stitch Custom Forms - JavaScript
+ */
+
+jQuery(document).ready(function($) {
+    'use strict';
+
+    var bridalPhoneInstance = null;
+    var currentStep = 1;
+    var totalSteps = $('.step-node').length || 5;
+    var selectedFilesMap = {};
+    var maxUploadBytes = 5 * 1024 * 1024;
+
+    initBridalPhoneInput();
+    initBridalForm();
+    initRecreateForm();
+    initPreviewMode();
+    initSharedValidation();
+    setDateMinimums();
+
+    function initPreviewMode() {
+        $('#ts-preview-overlay form').attr('novalidate', 'novalidate');
+    }
+
+    function initBridalPhoneInput() {
+        var input = document.querySelector('#bridal_mobile_number');
+        if (!input || typeof window.intlTelInput !== 'function') {
+            return;
+        }
+
+        bridalPhoneInstance = window.intlTelInput(input, {
+            initialCountry: 'auto',
+            geoIpLookup: function(callback) {
+                fetch('https://ipapi.co/json/')
+                    .then(function(response) { return response.json(); })
+                    .then(function(data) {
+                        callback(data && data.country_code ? String(data.country_code).toLowerCase() : 'us');
+                    })
+                    .catch(function() {
+                        callback('us');
+                    });
+            },
+            preferredCountries: ['ae', 'tr', 'gb', 'us', 'al'],
+            separateDialCode: true,
+            nationalMode: true,
+            strictMode: true,
+            autoPlaceholder: 'polite',
+            loadUtils: function() {
+                return import(thestitch_ajax.phone_utils_url);
+            }
+        });
+
+        input.addEventListener('countrychange', syncBridalPhoneData);
+        input.addEventListener('input', syncBridalPhoneData);
+        input.addEventListener('blur', function() {
+            syncBridalPhoneData();
+            validateBridalPhone($(input));
+        });
+
+        syncBridalPhoneData();
+    }
+
+    function initBridalForm() {
+        $('#bridal-form').on('submit', function(e) {
+            e.preventDefault();
+            var $form = $(this);
+            var $submitBtn = $form.find('.btn-submit');
+            var $response = $('#bridal-form-response');
+            var defaultButtonLabel = $submitBtn.data('default-label') || $submitBtn.text();
+
+            if (isPreviewContext($form)) {
+                $response.removeClass('error loading').addClass('success').html('Preview mode only — submission is disabled here.');
+                return;
+            }
+
+            syncBridalPhoneData();
+
+            if (!validateBridalForm($form)) {
+                return;
+            }
+
+            $submitBtn.prop('disabled', true).text('Sending...');
+            $response.removeClass('error success').addClass('loading').html('<span class="spinner"></span>Processing your request...');
+
+            var formData = $form.serializeArray();
+            formData.push({ name: 'action', value: 'submit_bridal_form' });
+            formData.push({ name: 'nonce', value: thestitch_ajax.nonce });
+
+            $.post(thestitch_ajax.ajax_url, $.param(formData), function(response) {
+                if (response.success) {
+                    $response.removeClass('loading error').addClass('success').html(response.data);
+                    $form[0].reset();
+                    if (bridalPhoneInstance) {
+                        bridalPhoneInstance.setNumber('');
+                    }
+                    syncBridalPhoneData();
+                    $submitBtn.prop('disabled', false).text(defaultButtonLabel);
+                    setTimeout(function() {
+                        $response.fadeOut(function() {
+                            $(this).removeAttr('style');
+                        });
+                    }, 5000);
+                } else {
+                    $response.removeClass('loading success').addClass('error').html(response.data);
+                    $submitBtn.prop('disabled', false).text(defaultButtonLabel);
+                }
+            }).fail(function() {
+                $response.removeClass('loading success').addClass('error').html('Network error. Please try again.');
+                $submitBtn.prop('disabled', false).text(defaultButtonLabel);
+            });
+        });
+    }
+
+    function initRecreateForm() {
+        initDropZones();
+        initStepNavigation();
+        initSizingToggle();
+
+        $('#dream-outfit-form').on('submit', function(e) {
+            e.preventDefault();
+            var $form = $(this);
+            var $submitBtn = $form.find('.btn-submit');
+            var $response = $('#dream-form-response');
+            var defaultLabel = $submitBtn.find('span:last').text();
+
+            if (isPreviewContext($form)) {
+                $response.removeClass('error loading').addClass('success').html('Preview mode only — submission is disabled here.');
+                return;
+            }
+
+            if (!validateStep5()) {
+                return;
+            }
+
+            $submitBtn.prop('disabled', true).find('span:last').text('Sending...');
+            $response.removeClass('error success').addClass('loading').html('<span class="spinner"></span>Uploading your request...');
+
+            var formData = new FormData(this);
+            formData.append('action', 'submit_recreate_form');
+            formData.append('nonce', thestitch_ajax.nonce);
+
+            $.ajax({
+                url: thestitch_ajax.ajax_url,
+                type: 'POST',
+                data: formData,
+                processData: false,
+                contentType: false,
+                success: function(response) {
+                    if (response.success) {
+                        $response.removeClass('loading error').addClass('success').html(response.data);
+                        $form[0].reset();
+                        $submitBtn.prop('disabled', false).find('span:last').text(defaultLabel);
+                        $('.file-preview').empty();
+                        selectedFilesMap = {};
+                        $('#standard-sizing, #custom-sizing').hide();
+                        setTimeout(function() {
+                            goToStep(1);
+                        }, 1500);
+                    } else {
+                        $response.removeClass('loading success').addClass('error').html(response.data);
+                        $submitBtn.prop('disabled', false).find('span:last').text(defaultLabel);
+                    }
+                },
+                error: function() {
+                    $response.removeClass('loading success').addClass('error').html('Network error. Please try again.');
+                    $submitBtn.prop('disabled', false).find('span:last').text(defaultLabel);
+                }
+            });
+        });
+    }
+
+    function initDropZones() {
+        $('.drop-zone').each(function() {
+            var $zone = $(this);
+            var $input = $zone.find('input[type="file"]');
+            var fieldName = ($input.attr('name') || '').replace('[]', '');
+
+            ensureFieldBucket(fieldName);
+
+            $zone.on('dragenter dragover', function(e) {
+                e.preventDefault();
+                e.stopPropagation();
+                $zone.addClass('drag-over');
+            });
+
+            $zone.on('dragleave drop', function(e) {
+                e.preventDefault();
+                e.stopPropagation();
+                $zone.removeClass('drag-over');
+            });
+
+            $zone.on('drop', function(e) {
+                var files = e.originalEvent.dataTransfer.files;
+                if (files.length > 0) {
+                    var validated = collectValidatedFiles(files, $zone);
+                    if (!validated.length) {
+                        return;
+                    }
+
+                    selectedFilesMap[fieldName] = selectedFilesMap[fieldName].concat(validated);
+                    syncInputFiles($input, fieldName);
+                    renderFilePreviews($input, fieldName);
+                }
+            });
+        });
+
+        $('input[type="file"]').on('change', function() {
+            var $input = $(this);
+            var fieldName = $input.attr('name').replace('[]', '');
+            var validated = collectValidatedFiles(this.files, $input.closest('.drop-zone'));
+            if (!validated.length) {
+                syncInputFiles($input, fieldName);
+                return;
+            }
+
+            selectedFilesMap[fieldName] = selectedFilesMap[fieldName].concat(validated);
+            syncInputFiles($input, fieldName);
+            renderFilePreviews($input, fieldName);
+        });
+    }
+
+    function initStepNavigation() {
+        $('.btn-next').on('click', function(e) {
+            e.preventDefault();
+            var $btn = $(this);
+            var $container = $btn.closest('.recreate-form-wrap');
+
+            if (!isPreviewContext($btn) && !validateCurrentStep(currentStep)) {
+                return;
+            }
+            goToStep(currentStep + 1, $container);
+        });
+
+        $('.btn-prev').on('click', function(e) {
+            e.preventDefault();
+            goToStep(currentStep - 1, $(this).closest('.recreate-form-wrap'));
+        });
+    }
+
+    function initSizingToggle() {
+        $('.custom-fit-section input, .custom-fit-section select').prop('disabled', true);
+
+        $('input[name="sizing_type"]').on('change', function() {
+            var val = $(this).val();
+            if (val === 'custom') {
+                $('#standard-sizing').hide();
+                $('#custom-sizing').fadeIn(300);
+                $('input[name="standard_size"]').prop('checked', false);
+            } else {
+                $('#custom-sizing').hide();
+                $('#standard-sizing').fadeIn(300);
+                $('input[name="custom_fit_type"]').prop('checked', false);
+                $('.custom-fit-section').hide();
+                $('.custom-fit-section input, .custom-fit-section select').prop('disabled', true);
+            }
+        });
+
+        $('input[name="custom_fit_type"]').on('change', function() {
+            var fitType = $(this).val();
+            $('.custom-fit-section').hide();
+            $('.custom-fit-section input, .custom-fit-section select').prop('disabled', true);
+            $('.custom-fit-section[data-fit-type="' + fitType + '"]').fadeIn(250);
+            $('.custom-fit-section[data-fit-type="' + fitType + '"] input, .custom-fit-section[data-fit-type="' + fitType + '"] select').prop('disabled', false);
+        });
+
+        $('.size-chart-toggle').on('click', function(e) {
+            e.preventDefault();
+            var target = $(this).data('target');
+            var $panel = $(target);
+            if (!$panel.length) {
+                return;
+            }
+            $panel.slideToggle(220);
+            $(this).toggleClass('active');
+            $(this).text($(this).hasClass('active') ? 'Hide Size Chart' : 'View Size Chart');
+        });
+    }
+
+    function initSharedValidation() {
+        $('input[type="email"]').on('blur', function() {
+            var $el = $(this);
+            if ($el.val() && !isValidEmail($el.val())) {
+                showFieldError($el, 'Please enter a valid email address');
+            } else {
+                clearFieldError($el);
+            }
+        });
+    }
+
+    function setDateMinimums() {
+        var today = new Date().toISOString().split('T')[0];
+        $('input[name="preferred_date"], input[name="wedding_date"]').attr('min', today);
+    }
+
+    function syncBridalPhoneData() {
+        var $input = $('#bridal_mobile_number');
+        if (!$input.length) {
+            return;
+        }
+
+        var $form = $input.closest('form');
+        var localNumber = ($input.val() || '').trim();
+        var fullNumber = localNumber;
+        var countryCode = '';
+        var iso2 = '';
+
+        if (bridalPhoneInstance) {
+            var selectedCountry = bridalPhoneInstance.getSelectedCountryData() || {};
+            countryCode = selectedCountry.dialCode ? '+' + selectedCountry.dialCode : '';
+            iso2 = selectedCountry.iso2 ? selectedCountry.iso2.toUpperCase() : '';
+            try {
+                fullNumber = localNumber ? (bridalPhoneInstance.getNumber() || localNumber) : '';
+            } catch (error) {
+                fullNumber = localNumber;
+            }
+        }
+
+        $form.find('input[name="country_code"]').val(countryCode);
+        $form.find('input[name="phone_full"]').val(fullNumber);
+        $form.find('input[name="phone_country_iso"]').val(iso2);
+    }
+
+    function validateBridalForm($form) {
+        var isValid = true;
+        var fields = [
+            { sel: 'input[name="full_name"]', check: function(v) { return (v || '').trim().length >= 2; }, msg: 'Please enter a valid name' },
+            { sel: 'input[name="email"]', check: function(v) { return isValidEmail(v); }, msg: 'Please enter a valid email' },
+            { sel: 'input[name="preferred_date"]', check: function(v) { return !!v; }, msg: 'Please select a preferred date' },
+            { sel: 'input[name="preferred_time"]', check: function(v) { return !!v; }, msg: 'Please select a preferred time' }
+        ];
+
+        fields.forEach(function(field) {
+            var $field = $form.find(field.sel);
+            if (!field.check($field.val())) {
+                showFieldError($field, field.msg);
+                isValid = false;
+            } else {
+                clearFieldError($field);
+            }
+        });
+
+        if (!validateBridalPhone($form.find('input[name="mobile_number"]'))) {
+            isValid = false;
+        }
+
+        return isValid;
+    }
+
+    function validateBridalPhone($input) {
+        var $anchor = $input.closest('.phone-input-wrap');
+        var rawValue = ($input.val() || '').trim();
+
+        clearFieldError($anchor);
+
+        if (!rawValue) {
+            showFieldError($anchor, 'Please enter a valid phone number');
+            return false;
+        }
+
+        if (bridalPhoneInstance && typeof bridalPhoneInstance.isValidNumber === 'function' && !bridalPhoneInstance.isValidNumber()) {
+            showFieldError($anchor, 'Please enter a valid phone number');
+            return false;
+        }
+
+        return true;
+    }
+
+    function ensureFieldBucket(fieldName) {
+        if (!selectedFilesMap[fieldName]) {
+            selectedFilesMap[fieldName] = [];
+        }
+    }
+
+    function syncInputFiles($input, fieldName) {
+        var dt = new DataTransfer();
+        ensureFieldBucket(fieldName);
+        selectedFilesMap[fieldName].forEach(function(file) {
+            dt.items.add(file);
+        });
+        $input[0].files = dt.files;
+    }
+
+    function renderFilePreviews($input, fieldName) {
+        var $preview = $('#preview-' + fieldName);
+        $preview.empty();
+
+        ensureFieldBucket(fieldName);
+
+        selectedFilesMap[fieldName].forEach(function(file, index) {
+            var reader = new FileReader();
+            reader.onload = function(e) {
+                var $item = $('<div class="file-preview-item"></div>');
+                var $img = $('<img>').attr('src', e.target.result);
+                var $removeBtn = $('<button type="button" class="remove-btn" aria-label="Remove file">&times;</button>');
+
+                $removeBtn.on('click', function(evt) {
+                    evt.preventDefault();
+                    selectedFilesMap[fieldName].splice(index, 1);
+                    syncInputFiles($input, fieldName);
+                    renderFilePreviews($input, fieldName);
+                });
+
+                $item.append($img).append($removeBtn);
+                $preview.append($item);
+            };
+            reader.readAsDataURL(file);
+        });
+    }
+
+    function collectValidatedFiles(fileList, $errorAnchor) {
+        var validFiles = [];
+
+        Array.from(fileList).forEach(function(file) {
+            if (!file.type || !file.type.startsWith('image/')) {
+                showFieldError($errorAnchor, 'Only image files are allowed.');
+                return;
+            }
+            if (file.size > maxUploadBytes) {
+                showFieldError($errorAnchor, 'Each image must be 5MB or smaller.');
+                return;
+            }
+            validFiles.push(file);
+        });
+
+        if (validFiles.length) {
+            clearFieldError($errorAnchor);
+        }
+
+        return validFiles;
+    }
+
+    function goToStep(step, $context) {
+        if (step < 1 || step > totalSteps) {
+            return;
+        }
+
+        var $formContainer = ($context && $context.length) ? $context : $('.recreate-form-wrap').first();
+        var $steps = $formContainer.find('.form-step');
+
+        $steps.hide();
+        $formContainer.find('#step-' + step).fadeIn(250);
+        currentStep = step;
+        updateStepTrack(step, $formContainer);
+
+        if ($formContainer.length && !isPreviewContext($formContainer)) {
+            var offset = $formContainer.offset().top - 80;
+            $('html, body').animate({ scrollTop: offset }, 350);
+        }
+    }
+
+    function updateStepTrack(step, $context) {
+        var $formContainer = ($context && $context.length) ? $context : $('.recreate-form-wrap').first();
+
+        $formContainer.find('.step-node').each(function(index) {
+            var nodeStep = index + 1;
+            $(this).removeClass('active done');
+            if (nodeStep < step) {
+                $(this).addClass('done');
+            } else if (nodeStep === step) {
+                $(this).addClass('active');
+            }
+        });
+
+        $formContainer.find('.step-line').each(function(index) {
+            if (index < step - 1) {
+                $(this).addClass('filled');
+            } else {
+                $(this).removeClass('filled');
+            }
+        });
+    }
+
+    function isPreviewContext($element) {
+        return !!($element && $element.length && $element.closest('#ts-preview-overlay').length);
+    }
+
+    function validateStep1() {
+        var $input = $('input[name="dream_images[]"]');
+        if ($input.length && $input[0].files.length === 0) {
+            showFieldError($input.closest('.drop-zone'), 'Please add at least one outfit image');
+            shakeElement($input.closest('.drop-zone'));
+            return false;
+        }
+        clearFieldError($input.closest('.drop-zone'));
+        return true;
+    }
+
+    function validateStep2() {
+        clearFieldError($('input[name="ref_images[]"]').closest('.drop-zone'));
+        return true;
+    }
+
+    function validateStep3() {
+        clearFieldError($('textarea[name="notes"]'));
+        return true;
+    }
+
+    function validateStep5() {
+        var $sizing = $('input[name="sizing_type"]:checked');
+        if ($sizing.length === 0) {
+            showFieldError($('.sizing-toggle'), 'Please select a sizing type');
+            return false;
+        }
+        clearFieldError($('.sizing-toggle'));
+
+        if ($sizing.val() === 'custom') {
+            var $fitType = $('input[name="custom_fit_type"]:checked');
+            if ($fitType.length === 0) {
+                showFieldError($('.custom-fit-toggle'), 'Please choose quick fit or full fit');
+                return false;
+            }
+            clearFieldError($('.custom-fit-toggle'));
+
+            if ($fitType.val() === 'full-fit') {
+                var chest = $('input[name="chest"]').val();
+                var waistFull = $('input[name="waist"]').val();
+                var hipCirc = $('input[name="hip_circumference"]').val();
+                if (!chest || !waistFull || !hipCirc) {
+                    showFieldError($('.custom-fit-section[data-fit-type="full-fit"] .measurement-grid'), 'Please fill Chest, Waist, and Hip Circumference');
+                    return false;
+                }
+                clearFieldError($('.custom-fit-section[data-fit-type="full-fit"] .measurement-grid'));
+            } else {
+                var bust = $('input[name="bust"]').val();
+                var waist = $('input[name="waist"]').val();
+                var hips = $('input[name="hips"]').val();
+                if (!bust || !waist || !hips) {
+                    showFieldError($('.custom-fit-section[data-fit-type="quick-fit"] .measurement-grid'), 'Please fill Bust, Waist, and Hips');
+                    return false;
+                }
+                clearFieldError($('.custom-fit-section[data-fit-type="quick-fit"] .measurement-grid'));
+            }
+        } else {
+            var size = $('input[name="standard_size"]:checked');
+            if (size.length === 0) {
+                showFieldError($('.size-chips'), 'Please pick a size');
+                return false;
+            }
+            clearFieldError($('.size-chips'));
+        }
+
+        var $email = $('input[name="email"]');
+        if (!isValidEmail($email.val())) {
+            showFieldError($email, 'Please enter a valid email');
+            return false;
+        }
+        clearFieldError($email);
+
+        return true;
+    }
+
+    function validateCurrentStep(step) {
+        if (step === 1) return validateStep1();
+        if (step === 2) return validateStep2();
+        if (step === 3) return validateStep3();
+        if (step === 4) return true;
+        if (step === 5) return validateStep5();
+        return true;
+    }
+
+    function shakeElement($el) {
+        $el.css('animation', 'none');
+        setTimeout(function() {
+            $el.css('animation', 'shake 0.4s ease');
+        }, 10);
+    }
+
+    if (!document.getElementById('shake-style')) {
+        var style = document.createElement('style');
+        style.id = 'shake-style';
+        style.textContent = '@keyframes shake{0%,100%{transform:translateX(0)}20%{transform:translateX(-8px)}40%{transform:translateX(8px)}60%{transform:translateX(-4px)}80%{transform:translateX(4px)}}';
+        document.head.appendChild(style);
+    }
+
+    function isValidEmail(email) {
+        return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+    }
+
+    function showFieldError($field, message) {
+        clearFieldError($field);
+        $('<div class="form-error-message show"></div>').text(message).insertAfter($field);
+    }
+
+    function clearFieldError($field) {
+        $field.nextAll('.form-error-message').remove();
+    }
+});

@@ -10,14 +10,12 @@ use Elementor\Group_Control_Border;
 use Elementor\Repeater;
 use Elementor\Group_Control_Background;
 use Elementor\Core\Kits\Documents\Tabs\Global_Typography;
-use Elementor\Core\Breakpoints\Manager as Breakpoints_Manager;
 
 if ( ! defined( 'ABSPATH' ) ) {
 	exit; // Exit if accessed directly
 }
 
 class Checkout extends Base_Widget {
-
 	private $reformatted_form_fields;
 
 	public function get_name() {
