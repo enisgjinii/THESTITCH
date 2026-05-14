@@ -162,21 +162,13 @@ jQuery(document).ready(function($) {
             collapseEmptyLegacySpace(originalHost, mount, iframe);
             cleanupLegacyTrailingSpace();
 
-            var loaded = false;
-            iframe.addEventListener('load', function() {
-                loaded = true;
-                iframe.classList.add('ts-configurator-ready');
-                cleanupLegacyTrailingSpace();
-            }, { once: true });
-
-            window.setTimeout(function() {
-                if (loaded) {
-                    return;
-                }
-                if (iframe.src) {
-                    iframe.src = iframe.src;
-                }
-            }, 5000);
+            if (!iframe.dataset.tsLoadListenerBound) {
+                iframe.addEventListener('load', function() {
+                    iframe.classList.add('ts-configurator-ready');
+                    cleanupLegacyTrailingSpace();
+                });
+                iframe.dataset.tsLoadListenerBound = '1';
+            }
         }
 
         function collapseEmptyLegacySpace(startNode, mountNode, iframeNode) {
@@ -336,7 +328,7 @@ jQuery(document).ready(function($) {
                 return;
             }
 
-            if (!validateStep5()) {
+            if (!validateStep5($form.closest('.recreate-form-wrap'))) {
                 return;
             }
 
@@ -350,6 +342,7 @@ jQuery(document).ready(function($) {
             $.ajax({
                 url: thestitch_ajax.ajax_url,
                 type: 'POST',
+                dataType: 'json',
                 data: formData,
                 processData: false,
                 contentType: false,
@@ -365,12 +358,30 @@ jQuery(document).ready(function($) {
                             goToStep(1);
                         }, 1500);
                     } else {
-                        $response.removeClass('loading success').addClass('error').html(response.data);
+                        var errorMessage = (response && response.data) ? response.data : 'There was an issue submitting your request. Please try again.';
+                        $response.removeClass('loading success').addClass('error').html(errorMessage);
                         $submitBtn.prop('disabled', false).find('span:last').text(defaultLabel);
                     }
                 },
-                error: function() {
-                    $response.removeClass('loading success').addClass('error').html('Network error. Please try again.');
+                error: function(xhr, status) {
+                    var errorMessage = 'Network error. Please try again.';
+
+                    if (xhr && xhr.responseJSON && xhr.responseJSON.data) {
+                        errorMessage = xhr.responseJSON.data;
+                    } else if (xhr && typeof xhr.responseText === 'string' && xhr.responseText.trim()) {
+                        try {
+                            var parsed = JSON.parse(xhr.responseText);
+                            if (parsed && parsed.data) {
+                                errorMessage = parsed.data;
+                            }
+                        } catch (err) {
+                            if (status === 'timeout') {
+                                errorMessage = 'Upload timed out. Please retry on a stable connection.';
+                            }
+                        }
+                    }
+
+                    $response.removeClass('loading success').addClass('error').html(errorMessage);
                     $submitBtn.prop('disabled', false).find('span:last').text(defaultLabel);
                 }
             });
@@ -433,7 +444,7 @@ jQuery(document).ready(function($) {
             var $btn = $(this);
             var $container = $btn.closest('.recreate-form-wrap');
 
-            if (!isPreviewContext($btn) && !validateCurrentStep(currentStep)) {
+            if (!isPreviewContext($btn) && !validateCurrentStep(currentStep, $container)) {
                 return;
             }
             goToStep(currentStep + 1, $container);
@@ -461,6 +472,8 @@ jQuery(document).ready(function($) {
                 $('.custom-fit-section').hide();
                 $('.custom-fit-section input, .custom-fit-section select').prop('disabled', true);
             }
+
+            ensureStepFiveSubmitVisibility($(this).closest('.recreate-form-wrap'));
         });
 
         $('input[name="custom_fit_type"]').on('change', function() {
@@ -469,6 +482,8 @@ jQuery(document).ready(function($) {
             $('.custom-fit-section input, .custom-fit-section select').prop('disabled', true);
             $('.custom-fit-section[data-fit-type="' + fitType + '"]').fadeIn(250);
             $('.custom-fit-section[data-fit-type="' + fitType + '"] input, .custom-fit-section[data-fit-type="' + fitType + '"] select').prop('disabled', false);
+
+            ensureStepFiveSubmitVisibility($(this).closest('.recreate-form-wrap'));
         });
 
         $('input[name="measurement_unit"]').on('change', function() {
@@ -585,12 +600,36 @@ jQuery(document).ready(function($) {
     }
 
     function syncInputFiles($input, fieldName) {
+        if (typeof DataTransfer === 'undefined') {
+            return;
+        }
+
         var dt = new DataTransfer();
         ensureFieldBucket(fieldName);
         selectedFilesMap[fieldName].forEach(function(file) {
             dt.items.add(file);
         });
         $input[0].files = dt.files;
+    }
+
+    function ensureStepFiveSubmitVisibility($context) {
+        if (!window.matchMedia('(max-width: 768px)').matches) {
+            return;
+        }
+
+        var $formContainer = ($context && $context.length) ? $context : $('.recreate-form-wrap').first();
+        if (!$formContainer.length || currentStep !== 5) {
+            return;
+        }
+
+        var $submit = $formContainer.find('#step-5 .btn-submit').first();
+        if (!$submit.length || !$submit[0].scrollIntoView) {
+            return;
+        }
+
+        window.setTimeout(function() {
+            $submit[0].scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        }, 140);
     }
 
     function renderFilePreviews($input, fieldName) {
@@ -687,8 +726,9 @@ jQuery(document).ready(function($) {
         return !!($element && $element.length && $element.closest('#ts-preview-overlay').length);
     }
 
-    function validateStep1() {
-        var $input = $('input[name="dream_images[]"]');
+    function validateStep1($context) {
+        var $scope = ($context && $context.length) ? $context : $('.recreate-form-wrap').first();
+        var $input = $scope.find('input[name="dream_images[]"]').first();
         if ($input.length && $input[0].files.length === 0) {
             showFieldError($input.closest('.drop-zone'), 'Please add at least one outfit image');
             shakeElement($input.closest('.drop-zone'));
@@ -698,34 +738,37 @@ jQuery(document).ready(function($) {
         return true;
     }
 
-    function validateStep2() {
-        clearFieldError($('input[name="ref_images[]"]').closest('.drop-zone'));
+    function validateStep2($context) {
+        var $scope = ($context && $context.length) ? $context : $('.recreate-form-wrap').first();
+        clearFieldError($scope.find('input[name="ref_images[]"]').first().closest('.drop-zone'));
         return true;
     }
 
-    function validateStep3() {
-        clearFieldError($('textarea[name="notes"]'));
+    function validateStep3($context) {
+        var $scope = ($context && $context.length) ? $context : $('.recreate-form-wrap').first();
+        clearFieldError($scope.find('textarea[name="notes"]').first());
         return true;
     }
 
-    function validateStep5() {
-        var $sizing = $('input[name="sizing_type"]:checked');
+    function validateStep5($context) {
+        var $scope = ($context && $context.length) ? $context : $('.recreate-form-wrap').first();
+        var $sizing = $scope.find('input[name="sizing_type"]:checked');
         if ($sizing.length === 0) {
-            showFieldError($('.sizing-toggle'), 'Please select a sizing type');
+            showFieldError($scope.find('.sizing-toggle').first(), 'Please select a sizing type');
             return false;
         }
-        clearFieldError($('.sizing-toggle'));
+        clearFieldError($scope.find('.sizing-toggle').first());
 
         if ($sizing.val() === 'custom') {
-            var $fitType = $('input[name="custom_fit_type"]:checked');
+            var $fitType = $scope.find('input[name="custom_fit_type"]:checked');
             if ($fitType.length === 0) {
-                showFieldError($('.custom-fit-toggle'), 'Please choose quick fit or full fit');
+                showFieldError($scope.find('.custom-fit-toggle').first(), 'Please choose quick fit or full fit');
                 return false;
             }
-            clearFieldError($('.custom-fit-toggle'));
+            clearFieldError($scope.find('.custom-fit-toggle').first());
 
             if ($fitType.val() === 'full-fit') {
-                var $fullSection = $('.custom-fit-section[data-fit-type="full-fit"]');
+                var $fullSection = $scope.find('.custom-fit-section[data-fit-type="full-fit"]').first();
                 var chestVal = parseFloat($fullSection.find('input[name="chest"]').val());
                 var waistFullVal = parseFloat($fullSection.find('input[name="waist"]').val());
                 var hipCircVal = parseFloat($fullSection.find('input[name="hip_circumference"]').val());
@@ -735,7 +778,7 @@ jQuery(document).ready(function($) {
                 }
                 clearFieldError($fullSection.find('.measurement-grid'));
             } else {
-                var $quickSection = $('.custom-fit-section[data-fit-type="quick-fit"]');
+                var $quickSection = $scope.find('.custom-fit-section[data-fit-type="quick-fit"]').first();
                 var bustVal = parseFloat($quickSection.find('input[name="bust"]').val());
                 var waistVal = parseFloat($quickSection.find('input[name="waist"]').val());
                 var hipsVal = parseFloat($quickSection.find('input[name="hips"]').val());
@@ -746,15 +789,15 @@ jQuery(document).ready(function($) {
                 clearFieldError($quickSection.find('.measurement-grid'));
             }
         } else {
-            var size = $('input[name="standard_size"]:checked');
+            var size = $scope.find('input[name="standard_size"]:checked');
             if (size.length === 0) {
-                showFieldError($('.size-chips'), 'Please pick a size');
+                showFieldError($scope.find('.size-chips').first(), 'Please pick a size');
                 return false;
             }
-            clearFieldError($('.size-chips'));
+            clearFieldError($scope.find('.size-chips').first());
         }
 
-        var $email = $('input[name="email"]');
+        var $email = $scope.find('#step-5 input[name="email"]').first();
         if (!isValidEmail($email.val())) {
             showFieldError($email, 'Please enter a valid email');
             return false;
@@ -764,12 +807,12 @@ jQuery(document).ready(function($) {
         return true;
     }
 
-    function validateCurrentStep(step) {
-        if (step === 1) return validateStep1();
-        if (step === 2) return validateStep2();
-        if (step === 3) return validateStep3();
+    function validateCurrentStep(step, $context) {
+        if (step === 1) return validateStep1($context);
+        if (step === 2) return validateStep2($context);
+        if (step === 3) return validateStep3($context);
         if (step === 4) return true;
-        if (step === 5) return validateStep5();
+        if (step === 5) return validateStep5($context);
         return true;
     }
 

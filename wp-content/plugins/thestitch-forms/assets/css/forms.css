@@ -835,6 +835,16 @@
 		flex-direction: column;
 	}
 
+	#step-5 .button-group {
+		position: sticky;
+		bottom: 0;
+		z-index: 8;
+		background: linear-gradient(180deg, rgba(255, 255, 255, 0.75) 0%, #ffffff 24%);
+		padding-top: 12px;
+		padding-bottom: calc(14px + env(safe-area-inset-bottom, 0px));
+		margin-top: 8px;
+	}
+
 	.btn-fun {
 		width: 100%;
 		justify-content: center;
