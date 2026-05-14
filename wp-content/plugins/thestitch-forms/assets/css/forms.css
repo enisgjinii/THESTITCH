@@ -764,11 +764,19 @@
 .ts-configurator-mount iframe#garment-configurator-iframe {
 	width: 100% !important;
 	max-width: 100vw;
+	height: clamp(700px, calc(100vh - 120px), 1400px);
+	min-height: 700px;
 	border: 0;
 	border-radius: 0;
 	overflow: hidden;
 	box-shadow: none;
 	background: #0b1220;
+}
+
+@supports (height: 100dvh) {
+	.ts-configurator-mount iframe#garment-configurator-iframe {
+		height: clamp(700px, calc(100dvh - 120px), 1400px);
+	}
 }
 
 .ts-configurator-placeholder-collapsed {
@@ -846,4 +854,14 @@
 	.form-response { margin: 0 20px 20px; }
 	.file-preview { grid-template-columns: repeat(auto-fill, minmax(60px, 1fr)); }
 	.ts-configurator-mount { margin: 0 calc(50% - 50vw); padding: 0; }
+	.ts-configurator-mount iframe#garment-configurator-iframe {
+		height: clamp(520px, calc(100vh - 72px), 920px);
+		min-height: 520px;
+	}
+
+	@supports (height: 100dvh) {
+		.ts-configurator-mount iframe#garment-configurator-iframe {
+			height: clamp(520px, calc(100dvh - 72px), 920px);
+		}
+	}
 }

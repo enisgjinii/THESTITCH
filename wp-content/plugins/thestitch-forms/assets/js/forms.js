@@ -21,6 +21,45 @@ jQuery(document).ready(function($) {
 
     function initConfiguratorEmbedFix() {
         var footerSelector = 'footer, .site-footer, [role="contentinfo"], .elementor-location-footer';
+        var resizeBound = false;
+        var resizeTimer = null;
+
+        function getConfiguratorHeight() {
+            var viewportHeight = window.innerHeight;
+            if (window.visualViewport && window.visualViewport.height) {
+                viewportHeight = window.visualViewport.height;
+            }
+
+            var isMobile = window.matchMedia('(max-width: 767px)').matches;
+            var minHeight = isMobile ? 520 : 700;
+            var maxHeight = isMobile ? 920 : 1400;
+            var chromeOffset = isMobile ? 72 : 120;
+            var computedHeight = Math.round(viewportHeight - chromeOffset);
+
+            return Math.max(minHeight, Math.min(maxHeight, computedHeight));
+        }
+
+        function bindResponsiveResize(applyFn) {
+            if (resizeBound) {
+                return;
+            }
+
+            var onResize = function() {
+                window.clearTimeout(resizeTimer);
+                resizeTimer = window.setTimeout(function() {
+                    applyFn();
+                }, 120);
+            };
+
+            window.addEventListener('resize', onResize);
+            window.addEventListener('orientationchange', onResize);
+
+            if (window.visualViewport) {
+                window.visualViewport.addEventListener('resize', onResize);
+            }
+
+            resizeBound = true;
+        }
 
         function collapseNode(node) {
             if (!node) {
@@ -117,7 +156,8 @@ jQuery(document).ready(function($) {
             iframe.style.maxWidth = '100%';
             iframe.style.border = '0';
             iframe.style.display = 'block';
-            iframe.style.minHeight = window.innerWidth < 768 ? '640px' : Math.max(760, window.innerHeight - 120) + 'px';
+            iframe.style.minHeight = '0';
+            iframe.style.height = getConfiguratorHeight() + 'px';
 
             collapseEmptyLegacySpace(originalHost, mount, iframe);
             cleanupLegacyTrailingSpace();
@@ -173,6 +213,7 @@ jQuery(document).ready(function($) {
         window.setTimeout(applyConfiguratorFix, 600);
         window.setTimeout(applyConfiguratorFix, 1800);
         window.setTimeout(applyConfiguratorFix, 3200);
+        bindResponsiveResize(applyConfiguratorFix);
 
         if (window.MutationObserver && document.body) {
             var observer = new MutationObserver(function() {
