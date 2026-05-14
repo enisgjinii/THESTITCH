@@ -10,6 +10,7 @@ jQuery(document).ready(function($) {
     var totalSteps = $('.step-node').length || 5;
     var selectedFilesMap = {};
     var maxUploadBytes = 5 * 1024 * 1024;
+    var nonceRefreshPromise = null;
 
     initBridalPhoneInput();
     initBridalForm();
@@ -282,30 +283,14 @@ jQuery(document).ready(function($) {
             $submitBtn.prop('disabled', true).text('Sending...');
             $response.removeClass('error success').addClass('loading').html('<span class="spinner"></span>Processing your request...');
 
-            var formData = $form.serializeArray();
-            formData.push({ name: 'action', value: 'submit_bridal_form' });
-            formData.push({ name: 'nonce', value: thestitch_ajax.nonce });
+            refreshFormsNonce().done(function(newNonce) {
+                var formData = $form.serializeArray();
+                formData.push({ name: 'action', value: 'submit_bridal_form' });
+                formData.push({ name: 'nonce', value: newNonce || thestitch_ajax.nonce });
 
-            $.post(thestitch_ajax.ajax_url, $.param(formData), function(response) {
-                if (response.success) {
-                    $response.removeClass('loading error').addClass('success').html(response.data);
-                    $form[0].reset();
-                    if (bridalPhoneInstance) {
-                        bridalPhoneInstance.setNumber('');
-                    }
-                    syncBridalPhoneData();
-                    $submitBtn.prop('disabled', false).text(defaultButtonLabel);
-                    setTimeout(function() {
-                        $response.fadeOut(function() {
-                            $(this).removeAttr('style');
-                        });
-                    }, 5000);
-                } else {
-                    $response.removeClass('loading success').addClass('error').html(response.data);
-                    $submitBtn.prop('disabled', false).text(defaultButtonLabel);
-                }
+                submitBridalRequest(formData, $form, $submitBtn, $response, defaultButtonLabel, false);
             }).fail(function() {
-                $response.removeClass('loading success').addClass('error').html('Network error. Please try again.');
+                $response.removeClass('loading success').addClass('error').html('Unable to refresh your session. Please try again.');
                 $submitBtn.prop('disabled', false).text(defaultButtonLabel);
             });
         });
@@ -335,55 +320,16 @@ jQuery(document).ready(function($) {
             $submitBtn.prop('disabled', true).find('span:last').text('Sending...');
             $response.removeClass('error success').addClass('loading').html('<span class="spinner"></span>Uploading your request...');
 
-            var formData = new FormData(this);
-            formData.append('action', 'submit_recreate_form');
-            formData.append('nonce', thestitch_ajax.nonce);
+            var formElement = this;
+            refreshFormsNonce().done(function(newNonce) {
+                var formData = new FormData(formElement);
+                formData.append('action', 'submit_recreate_form');
+                formData.append('nonce', newNonce || thestitch_ajax.nonce);
 
-            $.ajax({
-                url: thestitch_ajax.ajax_url,
-                type: 'POST',
-                dataType: 'json',
-                data: formData,
-                processData: false,
-                contentType: false,
-                success: function(response) {
-                    if (response.success) {
-                        $response.removeClass('loading error').addClass('success').html(response.data);
-                        $form[0].reset();
-                        $submitBtn.prop('disabled', false).find('span:last').text(defaultLabel);
-                        $('.file-preview').empty();
-                        selectedFilesMap = {};
-                        $('#standard-sizing, #custom-sizing').hide();
-                        setTimeout(function() {
-                            goToStep(1);
-                        }, 1500);
-                    } else {
-                        var errorMessage = (response && response.data) ? response.data : 'There was an issue submitting your request. Please try again.';
-                        $response.removeClass('loading success').addClass('error').html(errorMessage);
-                        $submitBtn.prop('disabled', false).find('span:last').text(defaultLabel);
-                    }
-                },
-                error: function(xhr, status) {
-                    var errorMessage = 'Network error. Please try again.';
-
-                    if (xhr && xhr.responseJSON && xhr.responseJSON.data) {
-                        errorMessage = xhr.responseJSON.data;
-                    } else if (xhr && typeof xhr.responseText === 'string' && xhr.responseText.trim()) {
-                        try {
-                            var parsed = JSON.parse(xhr.responseText);
-                            if (parsed && parsed.data) {
-                                errorMessage = parsed.data;
-                            }
-                        } catch (err) {
-                            if (status === 'timeout') {
-                                errorMessage = 'Upload timed out. Please retry on a stable connection.';
-                            }
-                        }
-                    }
-
-                    $response.removeClass('loading success').addClass('error').html(errorMessage);
-                    $submitBtn.prop('disabled', false).find('span:last').text(defaultLabel);
-                }
+                submitRecreateRequest(formData, $form, $submitBtn, $response, defaultLabel, false);
+            }).fail(function() {
+                $response.removeClass('loading success').addClass('error').html('Unable to refresh your session. Please try again.');
+                $submitBtn.prop('disabled', false).find('span:last').text(defaultLabel);
             });
         });
     }
@@ -834,6 +780,169 @@ jQuery(document).ready(function($) {
         return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
     }
 
+    function submitBridalRequest(formData, $form, $submitBtn, $response, defaultButtonLabel, hasRetriedNonce) {
+        $.ajax({
+            url: thestitch_ajax.ajax_url,
+            type: 'POST',
+            dataType: 'json',
+            data: $.param(formData),
+            success: function(response) {
+                if (response.success) {
+                    $response.removeClass('loading error').addClass('success').html(response.data);
+                    $form[0].reset();
+                    if (bridalPhoneInstance) {
+                        bridalPhoneInstance.setNumber('');
+                    }
+                    syncBridalPhoneData();
+                    $submitBtn.prop('disabled', false).text(defaultButtonLabel);
+                    setTimeout(function() {
+                        $response.fadeOut(function() {
+                            $(this).removeAttr('style');
+                        });
+                    }, 5000);
+                    return;
+                }
+
+                $response.removeClass('loading success').addClass('error').html((response && response.data) ? response.data : 'There was an issue submitting your request. Please try again.');
+                $submitBtn.prop('disabled', false).text(defaultButtonLabel);
+            },
+            error: function(xhr, status) {
+                if (!hasRetriedNonce && isNonceFailure(xhr)) {
+                    refreshFormsNonce().done(function(newNonce) {
+                        replaceFieldValue(formData, 'nonce', newNonce);
+                        submitBridalRequest(formData, $form, $submitBtn, $response, defaultButtonLabel, true);
+                    }).fail(function() {
+                        $response.removeClass('loading success').addClass('error').html('Your session expired. Please try again.');
+                        $submitBtn.prop('disabled', false).text(defaultButtonLabel);
+                    });
+                    return;
+                }
+
+                $response.removeClass('loading success').addClass('error').html(normalizeAjaxError(xhr, status));
+                $submitBtn.prop('disabled', false).text(defaultButtonLabel);
+            }
+        });
+    }
+
+    function submitRecreateRequest(formData, $form, $submitBtn, $response, defaultLabel, hasRetriedNonce) {
+        $.ajax({
+            url: thestitch_ajax.ajax_url,
+            type: 'POST',
+            dataType: 'json',
+            data: formData,
+            processData: false,
+            contentType: false,
+            success: function(response) {
+                if (response.success) {
+                    $response.removeClass('loading error').addClass('success').html(response.data);
+                    $form[0].reset();
+                    $submitBtn.prop('disabled', false).find('span:last').text(defaultLabel);
+                    $('.file-preview').empty();
+                    selectedFilesMap = {};
+                    $('#standard-sizing, #custom-sizing').hide();
+                    setTimeout(function() {
+                        goToStep(1);
+                    }, 1500);
+                } else {
+                    var errorMessage = (response && response.data) ? response.data : 'There was an issue submitting your request. Please try again.';
+                    $response.removeClass('loading success').addClass('error').html(errorMessage);
+                    $submitBtn.prop('disabled', false).find('span:last').text(defaultLabel);
+                }
+            },
+            error: function(xhr, status) {
+                if (!hasRetriedNonce && isNonceFailure(xhr)) {
+                    refreshFormsNonce().done(function(newNonce) {
+                        formData.set('nonce', newNonce);
+                        submitRecreateRequest(formData, $form, $submitBtn, $response, defaultLabel, true);
+                    }).fail(function() {
+                        $response.removeClass('loading success').addClass('error').html('Your session expired. Please try again.');
+                        $submitBtn.prop('disabled', false).find('span:last').text(defaultLabel);
+                    });
+                    return;
+                }
+
+                $response.removeClass('loading success').addClass('error').html(normalizeAjaxError(xhr, status));
+                $submitBtn.prop('disabled', false).find('span:last').text(defaultLabel);
+            }
+        });
+    }
+
+    function refreshFormsNonce() {
+        if (nonceRefreshPromise) {
+            return nonceRefreshPromise;
+        }
+
+        nonceRefreshPromise = $.ajax({
+            url: thestitch_ajax.ajax_url,
+            type: 'POST',
+            dataType: 'json',
+            data: {
+                action: 'thestitch_refresh_nonce'
+            }
+        }).then(function(response) {
+            if (!response || !response.success || !response.data || !response.data.nonce) {
+                return $.Deferred().reject(response).promise();
+            }
+
+            thestitch_ajax.nonce = response.data.nonce;
+            return response.data.nonce;
+        }).always(function() {
+            nonceRefreshPromise = null;
+        });
+
+        return nonceRefreshPromise;
+    }
+
+    function isNonceFailure(xhr) {
+        if (!xhr) {
+            return false;
+        }
+
+        var responseText = typeof xhr.responseText === 'string' ? xhr.responseText.trim() : '';
+        return xhr.status === 403 || responseText === '-1';
+    }
+
+    function normalizeAjaxError(xhr, status) {
+        var errorMessage = 'Network error. Please try again.';
+
+        if (xhr && xhr.responseJSON && xhr.responseJSON.data) {
+            return xhr.responseJSON.data;
+        }
+
+        if (xhr && typeof xhr.responseText === 'string' && xhr.responseText.trim()) {
+            if (xhr.responseText.trim() === '-1') {
+                return 'Your session expired. Please try again.';
+            }
+
+            try {
+                var parsed = JSON.parse(xhr.responseText);
+                if (parsed && parsed.data) {
+                    return parsed.data;
+                }
+            } catch (err) {
+                if (status === 'timeout') {
+                    return 'Upload timed out. Please retry on a stable connection.';
+                }
+            }
+        }
+
+        return errorMessage;
+    }
+
+    function replaceFieldValue(formData, fieldName, fieldValue) {
+        var replaced = false;
+        for (var i = 0; i < formData.length; i += 1) {
+            if (formData[i].name === fieldName) {
+                formData[i].value = fieldValue;
+                replaced = true;
+            }
+        }
+
+        if (!replaced) {
+            formData.push({ name: fieldName, value: fieldValue });
+        }
+    }
+
     function showFieldError($field, message) {
         clearFieldError($field);
         $('<div class="form-error-message show"></div>').text(message).insertAfter($field);
@@ -842,4 +951,5 @@ jQuery(document).ready(function($) {
     function clearFieldError($field) {
         $field.nextAll('.form-error-message').remove();
     }
+
 });

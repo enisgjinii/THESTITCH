@@ -50,6 +50,8 @@ class TheStitch_Forms {
         add_action('wp_ajax_nopriv_submit_recreate_form', [$this, 'handle_dream_outfit_form']);
         add_action('wp_ajax_preview_form_style', [$this, 'preview_form_style']);
         add_action('wp_ajax_nopriv_preview_form_style', [$this, 'preview_form_style']);
+        add_action('wp_ajax_thestitch_refresh_nonce', [$this, 'refresh_forms_nonce']);
+        add_action('wp_ajax_nopriv_thestitch_refresh_nonce', [$this, 'refresh_forms_nonce']);
         add_action('wp_ajax_thestitch_send_test_customer_email', [$this, 'send_test_customer_email_ajax']);
         add_action('admin_post_thestitch_export_csv', [$this, 'handle_export_csv']);
         add_action('wp_ajax_thestitch_mark_read', [$this, 'handle_mark_read']);
@@ -1150,6 +1152,13 @@ class TheStitch_Forms {
         check_ajax_referer('thestitch_forms_nonce', 'nonce');
         $colors = get_option('thestitch_forms_colors', $this->get_default_colors());
         wp_send_json_success(['colors' => $colors]);
+    }
+
+    public function refresh_forms_nonce() {
+        nocache_headers();
+        wp_send_json_success([
+            'nonce' => wp_create_nonce('thestitch_forms_nonce'),
+        ]);
     }
 
     public function send_test_customer_email_ajax() {
