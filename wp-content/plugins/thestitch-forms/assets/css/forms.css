@@ -933,6 +933,10 @@
 		grid-template-columns: 1fr;
 	}
 
+	.thestitch-form-container.bridal-form-wrap {
+		--thestitch-width: 100%;
+	}
+
 	.bridal-form { padding: 0 20px; }
 	.form-response { margin: 0 20px 20px; }
 	.file-preview { grid-template-columns: repeat(auto-fill, minmax(60px, 1fr)); }
