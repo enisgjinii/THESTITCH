@@ -145,12 +145,28 @@ jQuery(document).ready(function($) {
                 mount.classList.add('ts-configurator-mount');
             }
 
-            mount.style.setProperty('margin', '0', 'important');
-            mount.style.setProperty('padding', '0', 'important');
+            mount.style.removeProperty('margin');
+            mount.style.removeProperty('padding');
+
+            var shell = mount.querySelector('.ts-configurator-shell');
+            if (!shell) {
+                shell = document.createElement('div');
+                shell.className = 'ts-configurator-shell';
+                shell.innerHTML = '' +
+                    '<div class="ts-configurator-head">' +
+                        '<span class="ts-configurator-kicker">The Stitch Design Studio</span>' +
+                        '<h3>Craft your piece with couture detail</h3>' +
+                        '<p>Explore silhouettes, finishes, and fabric direction in a more elegant, focused design space.</p>' +
+                    '</div>' +
+                    '<div class="ts-configurator-frame"></div>';
+                mount.appendChild(shell);
+            }
+
+            var frame = shell.querySelector('.ts-configurator-frame');
 
             var isInsideFooter = !!iframe.closest(footerSelector);
-            if (iframe.parentNode !== mount || isInsideFooter) {
-                mount.appendChild(iframe);
+            if (frame && (iframe.parentNode !== frame || isInsideFooter)) {
+                frame.appendChild(iframe);
             }
 
             iframe.style.width = '100%';
