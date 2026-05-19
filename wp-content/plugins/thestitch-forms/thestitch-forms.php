@@ -56,6 +56,57 @@ class TheStitch_Forms {
         add_action('admin_post_thestitch_export_csv', [$this, 'handle_export_csv']);
         add_action('wp_ajax_thestitch_mark_read', [$this, 'handle_mark_read']);
         add_action('admin_post_thestitch_save_settings', [$this, 'handle_save_settings']);
+
+        // Frontend safeguard: prevent duplicated configurator embeds on /create.
+        add_action('wp_footer', [$this, 'dedupe_create_configurator_embed'], 100);
+    }
+
+    public function dedupe_create_configurator_embed() {
+        if (is_admin() || !is_page('create')) {
+            return;
+        }
+        ?>
+        <script>
+        (function () {
+            function removeById(id) {
+                var node = document.getElementById(id);
+                if (node && node.parentNode) {
+                    node.parentNode.removeChild(node);
+                }
+            }
+
+            removeById('garment-configurator-wrapper');
+            removeById('garment-configurator-container');
+
+            var selector = 'iframe[src*="3d-wearing-configurator.vercel.app"]';
+            var iframes = Array.prototype.slice.call(document.querySelectorAll(selector));
+
+            if (iframes.length <= 1) {
+                return;
+            }
+
+            for (var i = 1; i < iframes.length; i++) {
+                var iframe = iframes[i];
+                if (iframe && iframe.parentNode) {
+                    iframe.parentNode.removeChild(iframe);
+                }
+            }
+
+            if (window.MutationObserver) {
+                var observer = new MutationObserver(function () {
+                    removeById('garment-configurator-wrapper');
+                    removeById('garment-configurator-container');
+                });
+
+                observer.observe(document.body, { childList: true, subtree: true });
+
+                setTimeout(function () {
+                    observer.disconnect();
+                }, 5000);
+            }
+        })();
+        </script>
+        <?php
     }
 
     public function register_blocks() {
