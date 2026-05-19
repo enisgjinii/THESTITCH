@@ -57,17 +57,63 @@ class TheStitch_Forms {
         add_action('wp_ajax_thestitch_mark_read', [$this, 'handle_mark_read']);
         add_action('admin_post_thestitch_save_settings', [$this, 'handle_save_settings']);
 
-        // Frontend safeguard: prevent duplicated configurator embeds on /create.
+        // Frontend safeguards: normalize CTA anchors on /create and /recreate,
+        // and prevent duplicated configurator embeds on /create.
         add_action('wp_footer', [$this, 'dedupe_create_configurator_embed'], 100);
     }
 
     public function dedupe_create_configurator_embed() {
-        if (is_admin() || !is_page('create')) {
+        if (is_admin() || !is_page(['create', 'recreate'])) {
             return;
         }
         ?>
         <script>
         (function () {
+            var path = (window.location.pathname || '').replace(/\/+$/, '');
+            var isCreatePage = /\/create$/i.test(path);
+            var isRecreatePage = /\/recreate$/i.test(path);
+
+            function ensureElementId(element, id) {
+                if (!element) {
+                    return;
+                }
+
+                if (!element.id || element.id !== id) {
+                    element.id = id;
+                }
+            }
+
+            function setRecreateAnchorTarget() {
+                if (document.getElementById('RecreateForm')) {
+                    return;
+                }
+
+                var recreateWrap = document.querySelector('.thestitch-form-container.recreate-form-wrap');
+                if (recreateWrap) {
+                    ensureElementId(recreateWrap, 'RecreateForm');
+                }
+            }
+
+            function setCreateAnchorTarget() {
+                if (document.getElementById('configurator')) {
+                    return;
+                }
+
+                var iframe = document.querySelector('iframe[src*="3d-wearing-configurator.vercel.app"]');
+                if (!iframe) {
+                    return;
+                }
+
+                var target = iframe;
+                if (iframe.closest) {
+                    target = iframe.closest('.elementor-element, section, div') || iframe;
+                } else if (iframe.parentNode) {
+                    target = iframe.parentNode;
+                }
+
+                ensureElementId(target, 'configurator');
+            }
+
             function removeById(id) {
                 var node = document.getElementById(id);
                 if (node && node.parentNode) {
@@ -75,8 +121,17 @@ class TheStitch_Forms {
                 }
             }
 
+            if (isRecreatePage) {
+                setRecreateAnchorTarget();
+            }
+
+            if (!isCreatePage) {
+                return;
+            }
+
             removeById('garment-configurator-wrapper');
             removeById('garment-configurator-container');
+            setCreateAnchorTarget();
 
             var selector = 'iframe[src*="3d-wearing-configurator.vercel.app"]';
             var iframes = Array.prototype.slice.call(document.querySelectorAll(selector));
@@ -96,6 +151,7 @@ class TheStitch_Forms {
                 var observer = new MutationObserver(function () {
                     removeById('garment-configurator-wrapper');
                     removeById('garment-configurator-container');
+                    setCreateAnchorTarget();
                 });
 
                 observer.observe(document.body, { childList: true, subtree: true });
@@ -1730,7 +1786,7 @@ class TheStitch_Forms {
         
         ob_start();
         ?>
-        <div class="thestitch-form-container multi-step recreate-form-wrap">
+        <div id="RecreateForm" class="thestitch-form-container multi-step recreate-form-wrap">
             <div class="form-header-art">
                 <span class="header-icon"><?php echo $this->get_icon_markup('sparkles', 'hero-icon'); ?></span>
             </div>
