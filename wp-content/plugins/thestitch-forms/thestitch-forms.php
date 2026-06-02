@@ -121,8 +121,91 @@ class TheStitch_Forms {
                 }
             }
 
+            function normalizeHash(hash) {
+                var value = String(hash || '').toLowerCase().replace(/^#/, '');
+                if (value === 'configurator' || value === 'create' || value === 'create-configurator') {
+                    return 'configurator';
+                }
+                if (value === 'recreateform' || value === 'recreate-form' || value === 'recreate') {
+                    return 'RecreateForm';
+                }
+                return null;
+            }
+
+            function scrollToTargetByHash(hash) {
+                var normalized = normalizeHash(hash);
+                if (!normalized) {
+                    return;
+                }
+
+                var target = document.getElementById(normalized);
+                if (target && typeof target.scrollIntoView === 'function') {
+                    target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                }
+            }
+
+            function patchCtaLinks() {
+                var links = Array.prototype.slice.call(document.querySelectorAll('a[href]'));
+                if (!links.length) {
+                    return;
+                }
+
+                links.forEach(function (link) {
+                    var rawHref = link.getAttribute('href') || '';
+                    if (!rawHref) {
+                        return;
+                    }
+
+                    var lowerHref = rawHref.toLowerCase();
+
+                    if (lowerHref === '#configurator' || lowerHref === '#create' || lowerHref === '#create-configurator') {
+                        link.setAttribute('href', '/create/#configurator');
+                        return;
+                    }
+
+                    if (lowerHref === '#recreate' || lowerHref === '#recreateform' || lowerHref === '#recreate-form') {
+                        link.setAttribute('href', '/recreate/#RecreateForm');
+                        return;
+                    }
+
+                    if (lowerHref.indexOf('/create#') !== -1 || lowerHref.indexOf('/create/#') !== -1) {
+                        link.setAttribute('href', '/create/#configurator');
+                        return;
+                    }
+
+                    if (lowerHref.indexOf('/recreate#') !== -1 || lowerHref.indexOf('/recreate/#') !== -1) {
+                        link.setAttribute('href', '/recreate/#RecreateForm');
+                    }
+                });
+            }
+
+            function normalizeCurrentLocationHash() {
+                if (!window.location.hash) {
+                    return;
+                }
+
+                var normalized = normalizeHash(window.location.hash);
+                if (!normalized) {
+                    return;
+                }
+
+                var canonicalHash = normalized === 'configurator' ? '#configurator' : '#RecreateForm';
+                if (window.location.hash !== canonicalHash && window.history && window.history.replaceState) {
+                    window.history.replaceState(null, '', window.location.pathname + canonicalHash);
+                }
+
+                scrollToTargetByHash(canonicalHash);
+            }
+
+            window.addEventListener('hashchange', function () {
+                normalizeCurrentLocationHash();
+            });
+
+            patchCtaLinks();
+
             if (isRecreatePage) {
                 setRecreateAnchorTarget();
+                normalizeCurrentLocationHash();
             }
 
             if (!isCreatePage) {
@@ -132,6 +215,7 @@ class TheStitch_Forms {
             removeById('garment-configurator-wrapper');
             removeById('garment-configurator-container');
             setCreateAnchorTarget();
+            normalizeCurrentLocationHash();
 
             var selector = 'iframe[src*="3d-wearing-configurator.vercel.app"]';
             var iframes = Array.prototype.slice.call(document.querySelectorAll(selector));
@@ -2414,6 +2498,34 @@ class TheStitch_Forms {
         return $uploaded_files;
     }
 
+    private function delete_submission_uploads( $post_id ) {
+        $uploaded_files = get_post_meta( $post_id, 'uploaded_files', true );
+
+        if ( empty( $uploaded_files ) || ! is_array( $uploaded_files ) ) {
+            return;
+        }
+
+        $upload_dir = wp_upload_dir();
+        $forms_dir  = trailingslashit( $upload_dir['basedir'] ) . 'thestitch-forms/';
+
+        foreach ( $uploaded_files as $file ) {
+            $stored_name = ! empty( $file['stored_name'] ) ? basename( (string) $file['stored_name'] ) : '';
+            $file_path   = $stored_name ? $forms_dir . $stored_name : '';
+
+            if ( $file_path === '' && ! empty( $file['url'] ) ) {
+                $file_path = $forms_dir . basename( (string) parse_url( $file['url'], PHP_URL_PATH ) );
+            }
+
+            if ( $file_path && file_exists( $file_path ) ) {
+                if ( function_exists( 'wp_delete_file' ) ) {
+                    wp_delete_file( $file_path );
+                } else {
+                    unlink( $file_path );
+                }
+            }
+        }
+    }
+
     // =========================================================
     // Submissions Dashboard
     // =========================================================
@@ -2424,6 +2536,30 @@ class TheStitch_Forms {
         }
 
         $marked_notice = false;
+        $type_filter   = isset( $_GET['ts_type'] ) ? sanitize_text_field( wp_unslash( $_GET['ts_type'] ) ) : 'all';
+        $search_query  = isset( $_GET['ts_search'] ) ? sanitize_text_field( wp_unslash( $_GET['ts_search'] ) ) : '';
+        $page_url      = admin_url( 'admin.php?page=thestitch-submissions' );
+
+        $redirect_args = [];
+        if ( $type_filter !== 'all' ) {
+            $redirect_args['ts_type'] = $type_filter;
+        }
+        if ( $search_query !== '' ) {
+            $redirect_args['ts_search'] = $search_query;
+        }
+
+        $current_page_url = add_query_arg(
+            array_merge( [ 'page' => 'thestitch-submissions' ], $redirect_args ),
+            admin_url( 'admin.php' )
+        );
+
+        $delete_redirect = function ( $notice, $count = 1 ) use ( $page_url, $redirect_args ) {
+            $args = $redirect_args;
+            $args['ts_notice'] = $notice;
+            $args['ts_count']  = absint( $count );
+            wp_safe_redirect( add_query_arg( $args, $page_url ) );
+            exit;
+        };
 
         // Handle mark-all-read (nonce-protected GET action processed inline)
         if (
@@ -2444,9 +2580,55 @@ class TheStitch_Forms {
             $marked_notice = true;
         }
 
-        $type_filter  = isset( $_GET['ts_type'] ) ? sanitize_text_field( wp_unslash( $_GET['ts_type'] ) ) : 'all';
-        $search_query = isset( $_GET['ts_search'] ) ? sanitize_text_field( wp_unslash( $_GET['ts_search'] ) ) : '';
-        $page_url     = admin_url( 'admin.php?page=thestitch-submissions' );
+        if (
+            isset( $_GET['ts_action'] ) && $_GET['ts_action'] === 'delete_submission' &&
+            isset( $_GET['ts_id'], $_GET['_wpnonce'] )
+        ) {
+            $submission_id = absint( wp_unslash( $_GET['ts_id'] ) );
+            $nonce         = sanitize_text_field( wp_unslash( $_GET['_wpnonce'] ) );
+
+            if ( $submission_id && wp_verify_nonce( $nonce, 'thestitch_delete_submission_' . $submission_id ) ) {
+                if ( current_user_can( 'delete_post', $submission_id ) ) {
+                    $this->delete_submission_uploads( $submission_id );
+                    wp_delete_post( $submission_id, true );
+                    $delete_redirect( 'deleted', 1 );
+                }
+
+                wp_die( 'Access denied' );
+            }
+
+            wp_die( 'Invalid delete request' );
+        }
+
+        if (
+            $_SERVER['REQUEST_METHOD'] === 'POST' &&
+            isset( $_POST['ts_action'] ) && $_POST['ts_action'] === 'bulk_delete' &&
+            isset( $_POST['thestitch_submission_nonce'] )
+        ) {
+            check_admin_referer( 'thestitch_submission_bulk_action', 'thestitch_submission_nonce' );
+
+            $selected_ids = isset( $_POST['selected_ids'] ) ? (array) wp_unslash( $_POST['selected_ids'] ) : [];
+            $selected_ids = array_values( array_filter( array_map( 'absint', $selected_ids ) ) );
+
+            if ( empty( $selected_ids ) ) {
+                $delete_redirect( 'none', 0 );
+            }
+
+            $deleted_count = 0;
+            foreach ( $selected_ids as $submission_id ) {
+                if ( ! current_user_can( 'delete_post', $submission_id ) ) {
+                    continue;
+                }
+
+                $this->delete_submission_uploads( $submission_id );
+
+                if ( wp_delete_post( $submission_id, true ) ) {
+                    $deleted_count++;
+                }
+            }
+
+            $delete_redirect( $deleted_count > 0 ? 'bulk_deleted' : 'none', $deleted_count );
+        }
 
         $base_args = [
             'post_type'      => 'form_submission',
@@ -2506,6 +2688,21 @@ class TheStitch_Forms {
         <div class="notice notice-success is-dismissible"><p>All submissions marked as read.</p></div>
         <?php endif; ?>
 
+        <?php if ( isset( $_GET['ts_notice'] ) ) : ?>
+            <?php
+            $notice_key   = sanitize_text_field( wp_unslash( $_GET['ts_notice'] ) );
+            $notice_count  = isset( $_GET['ts_count'] ) ? absint( $_GET['ts_count'] ) : 0;
+            $notice_label  = $notice_count === 1 ? 'submission' : 'submissions';
+            ?>
+            <?php if ( $notice_key === 'deleted' ) : ?>
+                <div class="notice notice-success is-dismissible"><p>Submission deleted.</p></div>
+            <?php elseif ( $notice_key === 'bulk_deleted' ) : ?>
+                <div class="notice notice-success is-dismissible"><p><?php echo esc_html( $notice_count . ' ' . $notice_label . ' deleted.' ); ?></p></div>
+            <?php elseif ( $notice_key === 'none' ) : ?>
+                <div class="notice notice-warning is-dismissible"><p>No submissions were selected for deletion.</p></div>
+            <?php endif; ?>
+        <?php endif; ?>
+
         <!-- Stats Row -->
         <div class="ts-stats-row">
             <div class="ts-stat-card">
@@ -2560,57 +2757,76 @@ class TheStitch_Forms {
                 <p><?php echo ! empty( $search_query ) ? 'No results for your search.' : 'No submissions found.'; ?></p>
             </div>
             <?php else : ?>
-            <table class="ts-sub-table">
-                <thead>
-                    <tr>
-                        <th>Type</th>
-                        <th>Name / Email</th>
-                        <th>Phone</th>
-                        <th>Date</th>
-                        <th>Status</th>
-                        <th>Actions</th>
+            <form method="post" action="<?php echo esc_url( $current_page_url ); ?>" class="ts-submissions-form">
+                <?php wp_nonce_field( 'thestitch_submission_bulk_action', 'thestitch_submission_nonce' ); ?>
+                <input type="hidden" name="ts_action" value="bulk_delete">
+                <div class="ts-bulk-toolbar">
+                    <div class="ts-bulk-toolbar__actions">
+                        <span class="ts-bulk-label">Bulk actions</span>
+                        <button type="submit" class="ts-btn ts-btn-secondary" onclick="return confirm('Delete the selected submissions permanently? This cannot be undone.');">Delete Selected</button>
+                    </div>
+                    <div class="ts-bulk-toolbar__note">Select one or more submissions to delete them permanently.</div>
+                </div>
+                <table class="ts-sub-table">
+                    <thead>
+                        <tr>
+                            <th class="ts-sub-table__check"><input type="checkbox" class="ts-select-all-submissions" aria-label="Select all submissions"></th>
+                            <th>Type</th>
+                            <th>Name / Email</th>
+                            <th>Phone</th>
+                            <th>Date</th>
+                            <th>Status</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                    <?php foreach ( $submissions as $sub ) :
+                        $sub_email  = get_post_meta( $sub->ID, 'email', true );
+                        $sub_name   = get_post_meta( $sub->ID, 'full_name', true );
+                        $sub_phone  = get_post_meta( $sub->ID, 'phone', true );
+                        $sub_type   = get_post_meta( $sub->ID, 'submission_type', true );
+                        $sub_status = get_post_meta( $sub->ID, 'ts_status', true ) ?: 'new';
+                        $view_url   = get_edit_post_link( $sub->ID );
+                        $delete_url = wp_nonce_url( add_query_arg( [ 'ts_action' => 'delete_submission', 'ts_id' => $sub->ID ], $current_page_url ), 'thestitch_delete_submission_' . $sub->ID );
+                        $is_bridal  = $sub_type === 'bridal';
+                        $disp_name  = $sub_name ?: ( $sub_email ?: '—' );
+                    ?>
+                    <tr class="ts-sub-row <?php echo $sub_status === 'new' ? 'ts-sub-row--new' : ''; ?>">
+                        <td class="ts-sub-table__check">
+                            <input type="checkbox" name="selected_ids[]" value="<?php echo esc_attr( $sub->ID ); ?>" class="ts-submission-checkbox" aria-label="Select submission <?php echo esc_attr( $sub->ID ); ?>">
+                        </td>
+                        <td>
+                            <span class="ts-type-badge ts-type-badge--<?php echo $is_bridal ? 'bridal' : 'recreate'; ?>">
+                                <?php echo $is_bridal ? 'Bridal' : 'Recreate'; ?>
+                            </span>
+                        </td>
+                        <td>
+                            <div class="ts-sub-name"><?php echo esc_html( $disp_name ); ?></div>
+                            <?php if ( $sub_email && $sub_name ) : ?>
+                            <div class="ts-sub-email"><?php echo esc_html( $sub_email ); ?></div>
+                            <?php endif; ?>
+                        </td>
+                        <td><?php echo esc_html( $sub_phone ?: '—' ); ?></td>
+                        <td><?php echo esc_html( get_the_date( 'M j, Y', $sub->ID ) ); ?></td>
+                        <td>
+                            <span class="ts-status-badge ts-status-badge--<?php echo esc_attr( $sub_status ); ?>">
+                                <?php echo $sub_status === 'new' ? 'New' : 'Read'; ?>
+                            </span>
+                        </td>
+                        <td>
+                            <div class="ts-row-actions">
+                                <a href="<?php echo esc_url( $view_url ); ?>" class="ts-action-link">View</a>
+                                <?php if ( $sub_email ) : ?>
+                                <a href="mailto:<?php echo esc_attr( $sub_email ); ?>" class="ts-action-link">Reply</a>
+                                <?php endif; ?>
+                                <a href="<?php echo esc_url( $delete_url ); ?>" class="ts-action-link ts-action-link--danger" onclick="return confirm('Delete this submission permanently? This cannot be undone.');">Delete</a>
+                            </div>
+                        </td>
                     </tr>
-                </thead>
-                <tbody>
-                <?php foreach ( $submissions as $sub ) :
-                    $sub_email  = get_post_meta( $sub->ID, 'email', true );
-                    $sub_name   = get_post_meta( $sub->ID, 'full_name', true );
-                    $sub_phone  = get_post_meta( $sub->ID, 'phone', true );
-                    $sub_type   = get_post_meta( $sub->ID, 'submission_type', true );
-                    $sub_status = get_post_meta( $sub->ID, 'ts_status', true ) ?: 'new';
-                    $view_url   = get_edit_post_link( $sub->ID );
-                    $is_bridal  = $sub_type === 'bridal';
-                    $disp_name  = $sub_name ?: ( $sub_email ?: '—' );
-                ?>
-                <tr class="ts-sub-row <?php echo $sub_status === 'new' ? 'ts-sub-row--new' : ''; ?>">
-                    <td>
-                        <span class="ts-type-badge ts-type-badge--<?php echo $is_bridal ? 'bridal' : 'recreate'; ?>">
-                            <?php echo $is_bridal ? 'Bridal' : 'Recreate'; ?>
-                        </span>
-                    </td>
-                    <td>
-                        <div class="ts-sub-name"><?php echo esc_html( $disp_name ); ?></div>
-                        <?php if ( $sub_email && $sub_name ) : ?>
-                        <div class="ts-sub-email"><?php echo esc_html( $sub_email ); ?></div>
-                        <?php endif; ?>
-                    </td>
-                    <td><?php echo esc_html( $sub_phone ?: '—' ); ?></td>
-                    <td><?php echo esc_html( get_the_date( 'M j, Y', $sub->ID ) ); ?></td>
-                    <td>
-                        <span class="ts-status-badge ts-status-badge--<?php echo esc_attr( $sub_status ); ?>">
-                            <?php echo $sub_status === 'new' ? 'New' : 'Read'; ?>
-                        </span>
-                    </td>
-                    <td>
-                        <a href="<?php echo esc_url( $view_url ); ?>" class="ts-action-link">View</a>
-                        <?php if ( $sub_email ) : ?>
-                        <a href="mailto:<?php echo esc_attr( $sub_email ); ?>" class="ts-action-link">Reply</a>
-                        <?php endif; ?>
-                    </td>
-                </tr>
-                <?php endforeach; ?>
-                </tbody>
-            </table>
+                    <?php endforeach; ?>
+                    </tbody>
+                </table>
+            </form>
             <?php endif; ?>
         </div>
 

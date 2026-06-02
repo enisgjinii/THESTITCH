@@ -14,6 +14,12 @@ jQuery(function ($) {
         $('#' + target).addClass('active');
     });
 
+    /* ── Submission Bulk Selection ────────────────────────── */
+    $(document).on('change', '.ts-select-all-submissions', function () {
+        var checked = $(this).is(':checked');
+        $('.ts-submission-checkbox').prop('checked', checked);
+    });
+
     /* ── Quick Presets ─────────────────────────────────────── */
     $('#ts-preset-dark').on('click', function () {
         applyPreset({
